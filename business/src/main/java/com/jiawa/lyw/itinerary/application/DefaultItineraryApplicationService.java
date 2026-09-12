@@ -24,7 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 
 public class DefaultItineraryApplicationService implements
-        ItineraryApplicationService, ItineraryPlaceApplicationService {
+        ItineraryApplicationService, ItineraryPlaceApplicationService, ItineraryArrangementApplicationService {
     private static final String CREATE_OPERATION = "CREATE";
     private static final String UPDATE_OVERVIEW_OPERATION = "UPDATE_OVERVIEW";
     private static final String REPLACE_DESTINATIONS_OPERATION = "REPLACE_DESTINATIONS";
@@ -113,6 +113,32 @@ public class DefaultItineraryApplicationService implements
                 allowed,
                 ItineraryRules.suggestedStatus(snapshot, localToday).orElse(null)
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReferenceDay requireReferenceDay(long actorMemberId, long itineraryId, long dayId) {
+        if (dayId <= 0) {
+            throw notFound();
+        }
+        ItineraryModels.Snapshot snapshot = get(actorMemberId, itineraryId);
+        ItineraryModels.Day day = snapshot.days().stream()
+                .filter(value -> value.id() == dayId)
+                .findFirst()
+                .orElseThrow(DefaultItineraryApplicationService::notFound);
+        return new ReferenceDay(
+                snapshot.id(), day.id(), day.date(), snapshot.baseCurrency().getCurrencyCode()
+        );
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ItineraryCommands.CommandResult appendReferenceItem(
+            long actorMemberId,
+            long itineraryId,
+            ItineraryCommands.CommandEnvelope<ItineraryCommands.AddItem> command
+    ) {
+        return addItem(actorMemberId, itineraryId, command);
     }
 
     @Override

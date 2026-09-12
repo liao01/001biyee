@@ -1,0 +1,98 @@
+package com.jiawa.lyw.itinerary.application;
+
+import com.jiawa.lyw.itinerary.domain.ItineraryModels;
+import com.jiawa.lyw.itinerary.domain.ItineraryStatus;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Currency;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class DefaultItineraryApplicationServiceTests {
+    @Test
+    void exposesOnlyTheReferenceDayContextNeededByBookingReference() {
+        ItineraryRepository repository = mock(ItineraryRepository.class);
+        when(repository.findSnapshot(701L)).thenReturn(Optional.of(snapshot()));
+        ItineraryArrangementApplicationService arrangements = service(repository);
+
+        var day = arrangements.requireReferenceDay(42L, 701L, 30L);
+
+        assertEquals(701L, day.itineraryId());
+        assertEquals(30L, day.dayId());
+        assertEquals(LocalDate.of(2026, 9, 1), day.date());
+        assertEquals("CNY", day.baseCurrency());
+    }
+
+    @Test
+    void appendReferenceItemDelegatesToTheExistingItineraryCommandBoundary() {
+        ItineraryRepository repository = mock(ItineraryRepository.class);
+        ItineraryCommands.CommandEnvelope<ItineraryCommands.AddItem> command = new ItineraryCommands.CommandEnvelope<>(
+                UUID.fromString("00000000-0000-0000-0000-000000002001"), 1L,
+                new ItineraryCommands.AddItem(30L, "入住西湖畔酒店", "杭州西湖区", null, null, null, null)
+        );
+        ItineraryCommands.CommandResult expected = new ItineraryCommands.CommandResult(701L, 801L, 2L, false);
+        DefaultItineraryApplicationService service = new DefaultItineraryApplicationService(
+                repository, new OwnerOnlyItineraryAccessPolicy(), new AtomicLong(900L)::incrementAndGet,
+                new ItineraryCommandHasher(), fixedClock()
+        ) {
+            @Override
+            public ItineraryCommands.CommandResult addItem(
+                    long actorMemberId,
+                    long itineraryId,
+                    ItineraryCommands.CommandEnvelope<ItineraryCommands.AddItem> value
+            ) {
+                assertEquals(42L, actorMemberId);
+                assertEquals(701L, itineraryId);
+                assertSame(command, value);
+                return expected;
+            }
+        };
+
+        assertSame(expected, ((ItineraryArrangementApplicationService) service)
+                .appendReferenceItem(42L, 701L, command));
+    }
+
+    @Test
+    void appendReferenceItemOwnsTheSameTransactionBoundaryAsAddingAnItem() throws NoSuchMethodException {
+        Transactional transaction = DefaultItineraryApplicationService.class
+                .getMethod("appendReferenceItem", long.class, long.class, ItineraryCommands.CommandEnvelope.class)
+                .getAnnotation(Transactional.class);
+
+        assertNotNull(transaction);
+        assertEquals(Isolation.READ_COMMITTED, transaction.isolation());
+    }
+
+    private ItineraryArrangementApplicationService service(ItineraryRepository repository) {
+        return new DefaultItineraryApplicationService(
+                repository, new OwnerOnlyItineraryAccessPolicy(), new AtomicLong(900L)::incrementAndGet,
+                new ItineraryCommandHasher(), fixedClock()
+        );
+    }
+
+    private ItineraryModels.Snapshot snapshot() {
+        return new ItineraryModels.Snapshot(
+                701L, 42L, "杭州周末", LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 2),
+                ZoneId.of("Asia/Shanghai"), Currency.getInstance("CNY"), ItineraryStatus.DRAFT, 1L,
+                List.of(), List.of(new ItineraryModels.Day(30L, LocalDate.of(2026, 9, 1), List.of()))
+        );
+    }
+
+    private Clock fixedClock() {
+        return Clock.fixed(Instant.parse("2026-09-12T00:00:00Z"), ZoneOffset.UTC);
+    }
+}
