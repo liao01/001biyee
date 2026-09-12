@@ -23,7 +23,7 @@
 
 ---
 
-### Task 1: 扩展行程授权接缝并保持负责人兼容语义
+### Task 1: 扩展行程授权接缝并保持负责人兼容语义（已完成）
 
 **Files:**
 - Create: `business/src/main/java/com/jiawa/lyw/itinerary/application/ItineraryMemberAccessResolver.java`
@@ -37,7 +37,7 @@
 - Consumes: 既有 `ItineraryError.ITINERARY_NOT_FOUND` 的不泄露资源归属语义。
 - Produces: `ItineraryMemberAccessResolver.Access`、`ItineraryAccessPolicy.assertCanRead(actor, itineraryId, owner)` 与 `assertCanEdit(actor, itineraryId, owner)`。
 
-- [ ] **Step 1: 写失败的策略测试。**
+- [x] **Step 1: 写失败的策略测试。**
 
     @Test
     void readerMayReadButCannotEditAndEditorMayDoBoth() {
@@ -50,13 +50,13 @@
         policy.assertCanEdit(42, 100L, 42L);
     }
 
-- [ ] **Step 2: 运行测试确认失败。**
+- [x] **Step 2: 运行测试确认失败。**
 
 Run: `mvn --batch-mode --no-transfer-progress -pl business "-Dtest=CollaborativeItineraryAccessPolicyTests" test`
 
 Expected: FAIL，协作访问策略与 resolver 类型尚不存在。
 
-- [ ] **Step 3: 实现最小端口与策略。**
+- [x] **Step 3: 实现最小端口与策略。**
 
     public interface ItineraryMemberAccessResolver {
         enum Access { NONE, READER, EDITOR }
@@ -65,13 +65,13 @@ Expected: FAIL，协作访问策略与 resolver 类型尚不存在。
 
 `CollaborativeItineraryAccessPolicy` 先允许负责人，读操作允许 `READER` 或 `EDITOR`，写操作只允许 `EDITOR`；其余情况抛现有不存在错误。`OwnerOnlyItineraryAccessPolicy` 忽略 itineraryId 并保持旧行为。所有核心读取、锁定写入和参考日读取都传真实 itineraryId；Controller 不增加角色判断。
 
-- [ ] **Step 4: 运行聚焦测试。**
+- [x] **Step 4: 运行聚焦测试。**
 
 Run: `mvn --batch-mode --no-transfer-progress -pl business "-Dtest=CollaborativeItineraryAccessPolicyTests,ItineraryCommandContractTests,DefaultItineraryApplicationServiceTests" test`
 
 Expected: PASS；负责人兼容、阅读者不可写、编辑者可写且未激活成员表现为不存在。
 
-- [ ] **Step 5: 提交授权接缝。**
+- [x] **Step 5: 提交授权接缝。**
 
     git add business/src/main/java/com/jiawa/lyw/itinerary/application business/src/test/java/com/jiawa/lyw/itinerary/application
     git commit -m "feat: add collaborative itinerary access seam"

@@ -5,12 +5,12 @@ import com.jiawa.lyw.itinerary.domain.ItineraryException;
 
 public final class OwnerOnlyItineraryAccessPolicy implements ItineraryAccessPolicy {
     @Override
-    public void assertCanRead(long actorMemberId, long ownerMemberId) {
+    public void assertCanRead(long actorMemberId, long itineraryId, long ownerMemberId) {
         assertOwner(actorMemberId, ownerMemberId);
     }
 
     @Override
-    public void assertCanEdit(long actorMemberId, long ownerMemberId) {
+    public void assertCanEdit(long actorMemberId, long itineraryId, long ownerMemberId) {
         assertOwner(actorMemberId, ownerMemberId);
     }
 

@@ -96,7 +96,7 @@ public class DefaultItineraryApplicationService implements
         ItineraryModels.Snapshot snapshot = repository.findSnapshot(itineraryId).orElseThrow(
                 DefaultItineraryApplicationService::notFound
         );
-        accessPolicy.assertCanRead(actorMemberId, snapshot.ownerMemberId());
+        accessPolicy.assertCanRead(actorMemberId, itineraryId, snapshot.ownerMemberId());
         return snapshot;
     }
 
@@ -581,7 +581,7 @@ public class DefaultItineraryApplicationService implements
         }
         long ownerMemberId = repository.findOwnerMemberId(itineraryId)
                 .orElseThrow(DefaultItineraryApplicationService::notFound);
-        accessPolicy.assertCanRead(actorMemberId, ownerMemberId);
+        accessPolicy.assertCanRead(actorMemberId, itineraryId, ownerMemberId);
         if (dayId <= 0) {
             throw dayNotFound();
         }
@@ -616,7 +616,7 @@ public class DefaultItineraryApplicationService implements
         }
         ItineraryModels.Snapshot snapshot = repository.findSnapshotForUpdate(itineraryId)
                 .orElseThrow(DefaultItineraryApplicationService::notFound);
-        accessPolicy.assertCanEdit(actorMemberId, snapshot.ownerMemberId());
+        accessPolicy.assertCanEdit(actorMemberId, itineraryId, snapshot.ownerMemberId());
         return snapshot;
     }
 

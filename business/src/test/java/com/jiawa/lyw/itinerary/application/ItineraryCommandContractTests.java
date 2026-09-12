@@ -347,11 +347,11 @@ class ItineraryCommandContractTests {
     @Test
     void ownerOnlyPolicyUsesNotFoundForReadAndWriteIsolation() {
         ItineraryAccessPolicy policy = new OwnerOnlyItineraryAccessPolicy();
-        policy.assertCanRead(42, 42);
-        policy.assertCanEdit(42, 42);
+        policy.assertCanRead(42, 701, 42);
+        policy.assertCanEdit(42, 701, 42);
 
-        assertNotFound(() -> policy.assertCanRead(7, 42));
-        assertNotFound(() -> policy.assertCanEdit(7, 42));
+        assertNotFound(() -> policy.assertCanRead(7, 701, 42));
+        assertNotFound(() -> policy.assertCanEdit(7, 701, 42));
     }
 
     @Test
