@@ -42,3 +42,9 @@ ITINERARY_BOOKING_REFERENCE_MIGRATION = MigrationSpec(
     apply_variable="apply_itinerary_booking_reference_migration",
     schema_prefix="lyw_itinerary_booking_reference_migration_test",
 )
+
+ITINERARY_COLLABORATION_MIGRATION = MigrationSpec(
+    name="itinerary_collaboration",
+    apply_variable="apply_itinerary_collaboration_migration",
+    schema_prefix="lyw_itinerary_collaboration_migration_test",
+)

@@ -272,6 +272,10 @@ DROP TABLE IF EXISTS `itinerary_revision_operation`;
 DROP TABLE IF EXISTS `itinerary_revision_proposal`;
 DROP TABLE IF EXISTS `itinerary_planning_destination`;
 DROP TABLE IF EXISTS `itinerary_planning_request`;
+DROP TABLE IF EXISTS `itinerary_collaboration_notification`;
+DROP TABLE IF EXISTS `itinerary_member_change`;
+DROP TABLE IF EXISTS `itinerary_collaboration_command`;
+DROP TABLE IF EXISTS `itinerary_collaboration_member`;
 DROP TABLE IF EXISTS `itinerary_command`;
 DROP TABLE IF EXISTS `itinerary_item`;
 DROP TABLE IF EXISTS `itinerary_day`;
@@ -440,6 +444,84 @@ CREATE TABLE `itinerary_booking_reference` (
   CONSTRAINT `chk_itinerary_booking_reference_url` CHECK (`external_url` IS NULL OR `external_url` LIKE 'https://%'),
   CONSTRAINT `chk_itinerary_booking_reference_hash` CHECK (`request_hash` REGEXP '^[0-9a-f]{64}$')
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '已确认的供应商无关预订参考';
+
+CREATE TABLE `itinerary_collaboration_member` (
+  `id` bigint NOT NULL,
+  `itinerary_id` bigint NOT NULL,
+  `member_id` bigint NOT NULL,
+  `role` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `state` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `invited_by_member_id` bigint NOT NULL,
+  `invited_at` datetime(3) NOT NULL,
+  `accepted_at` datetime(3) NULL,
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_itinerary_collaboration_member` (`itinerary_id`, `member_id`),
+  INDEX `idx_itinerary_collaboration_member_itinerary_state` (`itinerary_id`, `state`, `id`),
+  INDEX `idx_itinerary_collaboration_member_member_state` (`member_id`, `state`, `updated_at`, `id`),
+  CONSTRAINT `fk_itinerary_collaboration_member_itinerary` FOREIGN KEY (`itinerary_id`) REFERENCES `itinerary` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_collaboration_member_member` FOREIGN KEY (`member_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_collaboration_member_inviter` FOREIGN KEY (`invited_by_member_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_itinerary_collaboration_member_role` CHECK (`role` IN ('EDITOR', 'READER')),
+  CONSTRAINT `chk_itinerary_collaboration_member_state` CHECK (`state` IN ('INVITED', 'ACTIVE', 'DECLINED', 'REVOKED', 'REMOVED'))
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '非负责人行程成员与邀请状态';
+
+CREATE TABLE `itinerary_member_change` (
+  `id` bigint NOT NULL,
+  `itinerary_id` bigint NOT NULL,
+  `actor_member_id` bigint NOT NULL,
+  `target_member_id` bigint NOT NULL,
+  `change_type` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `previous_role` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  `next_role` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  `occurred_at` datetime(3) NOT NULL,
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  INDEX `idx_itinerary_member_change_itinerary_occurred` (`itinerary_id`, `occurred_at`, `id`),
+  INDEX `idx_itinerary_member_change_target_occurred` (`target_member_id`, `occurred_at`, `id`),
+  CONSTRAINT `fk_itinerary_member_change_itinerary` FOREIGN KEY (`itinerary_id`) REFERENCES `itinerary` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_member_change_actor` FOREIGN KEY (`actor_member_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_member_change_target` FOREIGN KEY (`target_member_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_itinerary_member_change_type` CHECK (`change_type` IN ('INVITED', 'ACCEPTED', 'DECLINED', 'REVOKED', 'ROLE_CHANGED', 'REMOVED', 'OWNER_TRANSFERRED')),
+  CONSTRAINT `chk_itinerary_member_change_previous_role` CHECK (`previous_role` IS NULL OR `previous_role` IN ('EDITOR', 'READER')),
+  CONSTRAINT `chk_itinerary_member_change_next_role` CHECK (`next_role` IS NULL OR `next_role` IN ('EDITOR', 'READER'))
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '不可变行程成员变更记录';
+
+CREATE TABLE `itinerary_collaboration_command` (
+  `id` bigint NOT NULL,
+  `command_id` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `actor_member_id` bigint NOT NULL,
+  `operation` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `itinerary_id` bigint NOT NULL,
+  `request_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `result_member_id` bigint NULL,
+  `result_itinerary_version` bigint NULL,
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_itinerary_collaboration_command` (`command_id`),
+  INDEX `idx_itinerary_collaboration_command_actor_created` (`actor_member_id`, `created_at`, `id`),
+  CONSTRAINT `fk_itinerary_collaboration_command_actor` FOREIGN KEY (`actor_member_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_collaboration_command_itinerary` FOREIGN KEY (`itinerary_id`) REFERENCES `itinerary` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `chk_itinerary_collaboration_command_hash` CHECK (`request_hash` REGEXP '^[0-9a-f]{64}$')
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '行程协作命令幂等结果';
+
+CREATE TABLE `itinerary_collaboration_notification` (
+  `id` bigint NOT NULL,
+  `recipient_member_id` bigint NOT NULL,
+  `itinerary_id` bigint NOT NULL,
+  `change_id` bigint NOT NULL,
+  `notification_type` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `read_at` datetime(3) NULL,
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  INDEX `idx_itinerary_collaboration_notification_recipient` (`recipient_member_id`, `read_at`, `created_at`, `id`),
+  INDEX `idx_itinerary_collaboration_notification_change` (`change_id`, `id`),
+  CONSTRAINT `fk_itinerary_collaboration_notification_recipient` FOREIGN KEY (`recipient_member_id`) REFERENCES `member` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_collaboration_notification_itinerary` FOREIGN KEY (`itinerary_id`) REFERENCES `itinerary` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_collaboration_notification_change` FOREIGN KEY (`change_id`) REFERENCES `itinerary_member_change` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `chk_itinerary_collaboration_notification_type` CHECK (`notification_type` IN ('INVITATION_RECEIVED', 'INVITATION_ACCEPTED', 'INVITATION_DECLINED', 'INVITATION_REVOKED', 'ROLE_CHANGED', 'MEMBER_REMOVED', 'OWNERSHIP_TRANSFERRED'))
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '行程协作站内通知';
 
 CREATE TABLE `itinerary_planning_request` (
   `id` bigint NOT NULL,

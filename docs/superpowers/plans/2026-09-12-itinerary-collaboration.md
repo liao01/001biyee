@@ -133,7 +133,7 @@ Expected: PASS；目录不暴露凭据，只有负责人可转让，版本冲突
     git add business/src/main/java/com/jiawa/lyw/identity business/src/main/java/com/jiawa/lyw/itinerary business/src/test/java/com/jiawa/lyw
     git commit -m "feat: expose itinerary collaboration application ports"
 
-### Task 3: 建立协作领域、迁移和持久化仓储
+### Task 3: 建立协作领域、迁移和持久化仓储（已完成）
 
 **Files:**
 - Create: `business/src/main/java/com/jiawa/lyw/itinerarycollaboration/domain/CollaborationModels.java`
@@ -152,7 +152,7 @@ Expected: PASS；目录不暴露凭据，只有负责人可转让，版本冲突
 - Consumes: Task 1 Access，Task 2 会员与负责人 ID。
 - Produces: 关系状态、关系锁、命令预留/重放、变更和通知的事务仓储操作。
 
-- [ ] **Step 1: 写失败的关系状态和迁移约束测试。**
+- [x] **Step 1: 写失败的关系状态和迁移约束测试。**
 
     assertThat(MemberState.INVITED.accept()).isEqualTo(MemberState.ACTIVE);
     assertThatThrownBy(() -> MemberState.REMOVED.accept())
@@ -160,23 +160,23 @@ Expected: PASS；目录不暴露凭据，只有负责人可转让，版本冲突
 
 Python 测试在空库应用基线与两次迁移后断言四张表存在、角色检查只含 EDITOR/READER、关系状态检查只含五种状态、负责人字段未复制到协作表、重复 apply 的缺失项为零。
 
-- [ ] **Step 2: 确认测试失败。**
+- [x] **Step 2: 确认测试失败。**
 
 Run: `python -m unittest tests.scripts.test_itinerary_collaboration_migration -v`
 
 Expected: FAIL，迁移与领域类型尚不存在。
 
-- [ ] **Step 3: 实现规范化表与仓储。**
+- [x] **Step 3: 实现规范化表与仓储。**
 
 `itinerary_collaboration_member` 包含 id、itinerary_id、member_id、role、state、invited_by_member_id、invited_at、accepted_at、updated_at 以及唯一键 `(itinerary_id, member_id)`；禁止 owner_member_id 与 OWNER。`itinerary_member_change` 记录变更类型、操作者、目标会员、可选旧/新角色和发生时间；命令表使用全局唯一 command_id、操作者、操作、摘要和结果关系 ID；通知表记录收件人、变更 ID、行程 ID、通知类型、已读时间和创建时间。所有外键、索引与枚举检查按规格定义；关系锁查询使用 `FOR UPDATE`。
 
-- [ ] **Step 4: 运行仓储和迁移测试。**
+- [x] **Step 4: 运行仓储和迁移测试。**
 
 Run: `python -m unittest tests.scripts.test_itinerary_collaboration_migration -v; mvn --batch-mode --no-transfer-progress -pl business -Pintegration -Dit.test=CollaborationRepositoryIT verify`
 
 Expected: PASS；迁移可收敛，关系锁、命令唯一键、变更和通知可持久化。
 
-- [ ] **Step 5: 提交领域与持久化边界。**
+- [x] **Step 5: 提交领域与持久化边界。**
 
     git add sql/travel_share.sql sql/migrations/20260912_itinerary_collaboration.sql tests/scripts/test_itinerary_collaboration_migration.py business/src/main/java/com/jiawa/lyw/itinerarycollaboration business/src/test/java/com/jiawa/lyw/itinerarycollaboration
     git commit -m "feat: persist itinerary collaboration facts"
