@@ -4,7 +4,10 @@ from pathlib import Path
 import re
 import unittest
 
-from tests.scripts.migration_specs import ITINERARY_DAILY_MAP_MIGRATION
+from tests.scripts.migration_specs import (
+    ITINERARY_BOOKING_REFERENCE_MIGRATION,
+    ITINERARY_DAILY_MAP_MIGRATION,
+)
 from tests.scripts.mysql_migration_harness import temporary_schema
 
 
@@ -34,6 +37,7 @@ class ItineraryCiContractTests(unittest.TestCase):
                 "itinerary_item",
                 "itinerary_command",
                 "itinerary_item_place",
+                "itinerary_booking_reference",
             },
             documented_tables,
         )
@@ -45,6 +49,7 @@ class ItineraryCiContractTests(unittest.TestCase):
             {
                 "sql/migrations/20260901_itinerary_core.sql",
                 "sql/migrations/20260905_itinerary_daily_map.sql",
+                "sql/migrations/20260912_itinerary_booking_reference.sql",
             },
             set(migration_links),
         )
@@ -132,6 +137,46 @@ class ItineraryCiContractTests(unittest.TestCase):
             "ItineraryDailyMapMigrationTests.test_apply_converges_and_is_repeatable",
             discovered,
         )
+        self.assertIn(
+            "tests.scripts.test_itinerary_booking_reference_migration."
+            "ItineraryBookingReferenceMigrationTests.test_apply_converges_and_is_repeatable",
+            discovered,
+        )
+
+    def test_booking_reference_has_a_single_data_and_boundary_contract(self):
+        document = (ROOT / "docs/data/itinerary-booking-reference.md").read_text(encoding="utf-8")
+        itinerary_document = (ROOT / "docs/data/itinerary.md").read_text(encoding="utf-8")
+        integration_runner = (ROOT / "scripts/run_backend_integration.py").read_text(encoding="utf-8")
+        itinerary_http_models = (
+            ROOT / "business/src/main/java/com/jiawa/lyw/itinerary/api/ItineraryHttpModels.java"
+        ).read_text(encoding="utf-8")
+        production_config = (
+            ROOT / "business/src/main/resources/application.properties.example"
+        ).read_text(encoding="utf-8")
+        environment_example = (ROOT / ".env.example").read_text(encoding="utf-8")
+
+        for phrase in (
+            "itinerary_booking_reference",
+            "booking-reference:search:v1",
+            "MANUAL_REQUIRED",
+            "20260912_itinerary_booking_reference.sql",
+            "READ_COMMITTED",
+            "BookingReferenceApplicationService",
+            "VITE_BOOKING_REFERENCE_*",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, document)
+        self.assertIn("itinerary-booking-reference.md", itinerary_document)
+        self.assertIn("BookingReferenceHttpIT", integration_runner)
+        self.assertNotRegex(
+            itinerary_http_models,
+            r"(?i)provider|supplier|externalUrl|sourceUpdatedAt|bookingReference",
+        )
+        self.assertIn("BOOKING_REFERENCE_PROVIDER_TOKEN", environment_example)
+        self.assertIn("BOOKING_REFERENCE_CANDIDATE_SIGNING_KEY", environment_example)
+        self.assertNotIn("VITE_BOOKING_REFERENCE", environment_example)
+        self.assertIn("app.booking-reference.provider-base-url", production_config)
+        self.assertTrue((ROOT / "web/src/modules/itinerary-booking-reference/BookingReferencePanel.vue").is_file())
 
     def test_empty_database_baseline_excludes_provider_raw_columns(self):
         with temporary_schema(ITINERARY_DAILY_MAP_MIGRATION) as (mysql, schema):
@@ -149,6 +194,22 @@ class ItineraryCiContractTests(unittest.TestCase):
             )
 
             self.assertEqual("0", raw_column_count)
+
+    def test_empty_database_baseline_keeps_supplier_fields_out_of_itinerary_core(self):
+        with temporary_schema(ITINERARY_BOOKING_REFERENCE_MIGRATION) as (mysql, schema):
+            mysql.execute(
+                (ROOT / "sql" / "travel_share.sql").read_text(encoding="utf-8"),
+                database=schema,
+            )
+            core_supplier_column_count = mysql.scalar(
+                schema,
+                "SELECT COUNT(*) FROM information_schema.columns "
+                "WHERE table_schema = DATABASE() "
+                "AND table_name IN ('itinerary', 'itinerary_item') "
+                "AND column_name IN ('provider', 'supplier', 'external_url', 'source_updated_at');",
+            )
+
+            self.assertEqual("0", core_supplier_column_count)
 
 
 if __name__ == "__main__":

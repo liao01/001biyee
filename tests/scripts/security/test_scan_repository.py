@@ -134,6 +134,26 @@ class ScanTextTests(unittest.TestCase):
             {finding.rule_id for finding in business_row_findings},
         )
 
+    def test_allows_only_booking_reference_migration_schema_expectations(self):
+        migration_path = Path("sql/migrations/20260912_itinerary_booking_reference.sql")
+        schema_expectation_findings = scan_text(
+            migration_path,
+            "INSERT INTO itinerary_booking_reference_expected_columns VALUES (1, 'item_id');",
+        )
+        business_row_findings = scan_text(
+            migration_path,
+            "INSERT INTO itinerary_booking_reference (id, title) VALUES (1, 'not-schema-data');",
+        )
+
+        self.assertNotIn(
+            "sql-data-row",
+            {finding.rule_id for finding in schema_expectation_findings},
+        )
+        self.assertIn(
+            "sql-data-row",
+            {finding.rule_id for finding in business_row_findings},
+        )
+
     def test_allows_empty_password_form_field(self):
         findings = scan_text(
             Path("web/src/view/login.vue"),

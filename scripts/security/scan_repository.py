@@ -131,6 +131,11 @@ DAILY_MAP_SCHEMA_EXPECTATION_INSERT_PATTERN = re.compile(
     r"(?:columns|indexes|foreign_keys|checks)`?\b"
 )
 DAILY_MAP_MIGRATION_PATH = "sql/migrations/20260905_itinerary_daily_map.sql"
+BOOKING_REFERENCE_SCHEMA_EXPECTATION_INSERT_PATTERN = re.compile(
+    r"(?i)^\s*INSERT\s+INTO\s+`?itinerary_booking_reference_expected_"
+    r"(?:columns|indexes|foreign_keys|checks)`?\b"
+)
+BOOKING_REFERENCE_MIGRATION_PATH = "sql/migrations/20260912_itinerary_booking_reference.sql"
 
 EXCLUDED_PARTS = {
     ".git",
@@ -208,6 +213,13 @@ def _is_daily_map_schema_expectation_insert(path: Path | PurePosixPath, line: st
     )
 
 
+def _is_booking_reference_schema_expectation_insert(path: Path | PurePosixPath, line: str) -> bool:
+    return (
+        path.as_posix() == BOOKING_REFERENCE_MIGRATION_PATH
+        and BOOKING_REFERENCE_SCHEMA_EXPECTATION_INSERT_PATTERN.search(line) is not None
+    )
+
+
 def scan_text(
     path: Path | PurePosixPath,
     text: str,
@@ -272,6 +284,11 @@ def scan_text(
             if (
                 rule.rule_id == "sql-data-row"
                 and _is_daily_map_schema_expectation_insert(path, line)
+            ):
+                continue
+            if (
+                rule.rule_id == "sql-data-row"
+                and _is_booking_reference_schema_expectation_insert(path, line)
             ):
                 continue
             if (
