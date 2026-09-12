@@ -401,6 +401,46 @@ CREATE TABLE `itinerary_item_place` (
   CONSTRAINT `chk_itinerary_item_place_coordinate_system` CHECK (`coordinate_system` = 'GCJ02')
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '行程安排项的正式地点引用';
 
+CREATE TABLE `itinerary_booking_reference` (
+  `id` bigint NOT NULL,
+  `itinerary_id` bigint NOT NULL,
+  `itinerary_day_id` bigint NOT NULL,
+  `item_id` bigint NOT NULL,
+  `reference_type` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `source_kind` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `source_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `title` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `summary` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
+  `place_name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
+  `start_at` datetime(3) NULL,
+  `end_at` datetime(3) NULL,
+  `source_updated_at` datetime(3) NOT NULL,
+  `reference_price` decimal(12, 2) NULL,
+  `currency` char(3) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  `external_url` varchar(2048) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
+  `confirmation_command_id` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `request_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `confirmed_by_member_id` bigint NOT NULL,
+  `confirmed_at` datetime(3) NOT NULL,
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_itinerary_booking_reference_command` (`confirmation_command_id`),
+  UNIQUE INDEX `uk_itinerary_booking_reference_item` (`item_id`),
+  INDEX `idx_itinerary_booking_reference_itinerary_day` (`itinerary_id`, `itinerary_day_id`, `id`),
+  CONSTRAINT `fk_itinerary_booking_reference_itinerary` FOREIGN KEY (`itinerary_id`) REFERENCES `itinerary` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_booking_reference_day` FOREIGN KEY (`itinerary_day_id`) REFERENCES `itinerary_day` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_booking_reference_item` FOREIGN KEY (`item_id`) REFERENCES `itinerary_item` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_itinerary_booking_reference_member` FOREIGN KEY (`confirmed_by_member_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_itinerary_booking_reference_type` CHECK (`reference_type` IN ('HOTEL', 'TRAIN', 'FLIGHT')),
+  CONSTRAINT `chk_itinerary_booking_reference_source` CHECK (`source_kind` IN ('EXTERNAL', 'MANUAL')),
+  CONSTRAINT `chk_itinerary_booking_reference_price` CHECK (`reference_price` IS NULL OR `reference_price` >= 0),
+  CONSTRAINT `chk_itinerary_booking_reference_currency` CHECK ((`reference_price` IS NULL AND `currency` IS NULL) OR (`reference_price` IS NOT NULL AND `currency` REGEXP '^[A-Z]{3}$')),
+  CONSTRAINT `chk_itinerary_booking_reference_time` CHECK (`end_at` IS NULL OR `start_at` IS NULL OR `end_at` >= `start_at`),
+  CONSTRAINT `chk_itinerary_booking_reference_url` CHECK (`external_url` IS NULL OR `external_url` LIKE 'https://%'),
+  CONSTRAINT `chk_itinerary_booking_reference_hash` CHECK (`request_hash` REGEXP '^[0-9a-f]{64}$')
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '已确认的供应商无关预订参考';
+
 CREATE TABLE `itinerary_planning_request` (
   `id` bigint NOT NULL,
   `itinerary_id` bigint NOT NULL,

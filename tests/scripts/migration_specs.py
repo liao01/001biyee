@@ -36,3 +36,9 @@ ITINERARY_DAILY_MAP_MIGRATION = MigrationSpec(
     apply_variable="apply_itinerary_daily_map_migration",
     schema_prefix="lyw_itinerary_daily_map_migration_test",
 )
+
+ITINERARY_BOOKING_REFERENCE_MIGRATION = MigrationSpec(
+    name="itinerary_booking_reference",
+    apply_variable="apply_itinerary_booking_reference_migration",
+    schema_prefix="lyw_itinerary_booking_reference_migration_test",
+)
