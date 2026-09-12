@@ -6,6 +6,7 @@ import ItineraryEditor from './ItineraryEditor.vue'
 import { itineraryHttpKey } from './itineraryHttp.js'
 import { itineraryPlanningHttpKey } from '../itinerary-planning/itineraryPlanningHttp.js'
 import { itineraryMapHttpKey } from '../itinerary-map/itineraryMapHttp.js'
+import { bookingReferenceHttpKey } from '../itinerary-booking-reference/bookingReferenceHttp.js'
 
 const deferred = () => {
   let resolve
@@ -24,7 +25,7 @@ const detail = () => ({
   ] }, { id: '31', date: '2026-09-02', items: [] }],
 })
 
-const mountEditor = async (api, planningApi = null, mapApi = null) => {
+const mountEditor = async (api, planningApi = null, mapApi = null, bookingReferenceApi = null) => {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/itineraries/:itineraryId', component: ItineraryEditor },
     { path: '/itineraries', component: { template: '<div />' } },
@@ -37,6 +38,7 @@ const mountEditor = async (api, planningApi = null, mapApi = null) => {
       [itineraryHttpKey]: api,
       ...(planningApi ? { [itineraryPlanningHttpKey]: planningApi } : {}),
       ...(mapApi ? { [itineraryMapHttpKey]: mapApi } : {}),
+      ...(bookingReferenceApi ? { [bookingReferenceHttpKey]: bookingReferenceApi } : {}),
     } },
   })
   await flushPromises()
@@ -171,6 +173,36 @@ describe('行程编辑器页面', () => {
     expect(api.get).toHaveBeenCalledTimes(2)
     expect(wrapper.get('h1').text()).toContain('AI 确认后的杭州周末')
     expect(wrapper.get('form[aria-label="基本信息"] button[type="submit"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('确认预订参考后只重读正式行程快照，并在确认期间禁用编辑写入口', async () => {
+    const confirmation = deferred()
+    const refreshed = { ...detail(), title: '已加入酒店参考的杭州周末', version: 2 }
+    const api = { get: vi.fn().mockResolvedValueOnce(detail()).mockResolvedValueOnce(refreshed) }
+    const bookingReferenceApi = {
+      list: vi.fn().mockResolvedValue([]),
+      search: vi.fn().mockResolvedValue({
+        status: 'LIVE', stale: false, items: [{
+          candidateToken: 'signed', type: 'HOTEL', title: '西湖边酒店', summary: null, placeName: '杭州',
+          sourceKind: 'EXTERNAL', sourceName: '测试供应商', sourceUpdatedAt: '2026-09-01T08:00:00Z',
+          referencePrice: 688, currency: 'CNY', externalUrl: null,
+        }],
+      }),
+      confirm: vi.fn().mockReturnValue(confirmation.promise),
+    }
+    const wrapper = await mountEditor(api, null, null, bookingReferenceApi)
+
+    await wrapper.get('button[aria-label="打开预订参考"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('form[aria-label="检索预订参考"]').trigger('submit')
+    await flushPromises()
+    await wrapper.get('button[aria-label="加入第 1 天：西湖边酒店"]').trigger('click')
+    expect(wrapper.get('form[aria-label="基本信息"] button[type="submit"]').attributes('disabled')).toBeDefined()
+
+    confirmation.resolve({ referenceId: '90', itemId: '91', version: 2, replayed: false })
+    await flushPromises()
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('h1').text()).toContain('已加入酒店参考的杭州周末')
   })
 
   it('可在地点抽屉中搜索并确认地点，保存后展示已确认地点且保留原地点名称', async () => {

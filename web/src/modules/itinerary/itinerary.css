@@ -344,6 +344,10 @@
   grid-template-columns: minmax(250px, 300px) minmax(360px, 1fr) minmax(340px, 400px);
 }
 
+.itinerary-editor-layout.has-booking-reference {
+  grid-template-columns: minmax(250px, 300px) minmax(360px, 1fr) minmax(340px, 400px);
+}
+
 .itinerary-editor-layout.has-planning > .itinerary-editor-sidebar {
   grid-column: 1;
   grid-row: 1;
@@ -355,6 +359,21 @@
 }
 
 .itinerary-editor-layout.has-planning > .itinerary-planning-panel {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.itinerary-editor-layout.has-booking-reference > .itinerary-editor-sidebar {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.itinerary-editor-layout.has-booking-reference > .itinerary-days {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.itinerary-editor-layout.has-booking-reference > .booking-reference-panel {
   grid-column: 3;
   grid-row: 1;
 }
@@ -670,13 +689,17 @@
 
 @media (max-width: 1023px) {
   .itinerary-editor-layout,
-  .itinerary-editor-layout.has-planning {
+  .itinerary-editor-layout.has-planning,
+  .itinerary-editor-layout.has-booking-reference {
     grid-template-columns: 1fr;
   }
 
   .itinerary-editor-layout.has-planning > .itinerary-editor-sidebar,
   .itinerary-editor-layout.has-planning > .itinerary-days,
-  .itinerary-editor-layout.has-planning > .itinerary-planning-panel {
+  .itinerary-editor-layout.has-planning > .itinerary-planning-panel,
+  .itinerary-editor-layout.has-booking-reference > .itinerary-editor-sidebar,
+  .itinerary-editor-layout.has-booking-reference > .itinerary-days,
+  .itinerary-editor-layout.has-booking-reference > .booking-reference-panel {
     grid-column: 1;
     grid-row: auto;
   }

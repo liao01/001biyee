@@ -19,8 +19,18 @@
             :aria-label="planningOpen ? '关闭 AI 行程规划' : '打开 AI 行程规划'"
             :aria-expanded="planningOpen"
             aria-controls="itinerary-planning-workspace"
-            @click="planningOpen = !planningOpen"
+            :disabled="mutationsDisabled"
+            @click="togglePlanning"
           >{{ planningOpen ? '收起 AI 规划' : 'AI 帮我规划' }}</button>
+          <button
+            class="travel-secondary-button itinerary-booking-reference-toggle"
+            type="button"
+            :aria-label="bookingReferenceOpen ? '关闭预订参考' : '打开预订参考'"
+            :aria-expanded="bookingReferenceOpen"
+            aria-controls="itinerary-booking-reference-workspace"
+            :disabled="mutationsDisabled"
+            @click="toggleBookingReference"
+          >{{ bookingReferenceOpen ? '收起预订参考' : '预订参考' }}</button>
           <span :class="['itinerary-status', `itinerary-status--${editor.state.snapshot.status.toLowerCase()}`]">{{ statusLabel(editor.state.snapshot.status) }}</span>
           <span role="status" aria-live="polite" aria-atomic="true">{{ saveLabel }}</span>
         </div>
@@ -35,7 +45,7 @@
         <button v-else class="travel-secondary-button" type="button" aria-label="重试保存" @click="retry">重试</button>
       </div>
 
-      <section :class="['itinerary-editor-layout', { 'has-planning': planningOpen }]">
+      <section :class="['itinerary-editor-layout', { 'has-planning': planningOpen, 'has-booking-reference': bookingReferenceOpen }]">
         <ItineraryPlanningPanel
           v-if="planningOpen"
           id="itinerary-planning-workspace"
@@ -44,6 +54,16 @@
           @busy-change="planningBusy = $event"
           @confirmed="acceptPlanningSnapshot"
           @close="planningOpen = false"
+        />
+        <BookingReferencePanel
+          v-if="bookingReferenceOpen"
+          id="itinerary-booking-reference-workspace"
+          :itinerary="editor.state.snapshot"
+          :api="bookingReferenceApi"
+          :disabled="mutationsDisabled"
+          @busy-change="bookingReferenceBusy = $event"
+          @confirmed="reloadProjection"
+          @close="bookingReferenceOpen = false"
         />
         <aside class="itinerary-editor-sidebar">
           <form class="travel-panel itinerary-compact-form" aria-label="基本信息" @submit.prevent="saveOverview">
@@ -176,10 +196,13 @@ import PlacePickerDrawer from '../itinerary-map/PlacePickerDrawer.vue'
 import DailyItineraryMap from '../itinerary-map/DailyItineraryMap.vue'
 import { itineraryMapHttp, itineraryMapHttpKey } from '../itinerary-map/itineraryMapHttp.js'
 import ItineraryPlanningPanel from '../itinerary-planning/ItineraryPlanningPanel.vue'
+import BookingReferencePanel from '../itinerary-booking-reference/BookingReferencePanel.vue'
+import { bookingReferenceHttp, bookingReferenceHttpKey } from '../itinerary-booking-reference/bookingReferenceHttp.js'
 import './itinerary.css'
 
 const api = inject(itineraryHttpKey, itineraryHttp)
 const mapApi = inject(itineraryMapHttpKey, itineraryMapHttp)
+const bookingReferenceApi = inject(bookingReferenceHttpKey, bookingReferenceHttp)
 const route = useRoute()
 const loading = ref(true)
 const loadError = ref('')
@@ -190,6 +213,8 @@ const refreshing = ref(false)
 const projectionError = ref(false)
 const planningOpen = ref(false)
 const planningBusy = ref(false)
+const bookingReferenceOpen = ref(false)
+const bookingReferenceBusy = ref(false)
 const placePickerItem = ref(null)
 const placeSaving = ref(false)
 const dayMapOpen = reactive({})
@@ -200,7 +225,7 @@ const itemForm = reactive(blankItem())
 const labels = { DRAFT: '草稿', PLANNED: '已计划', IN_PROGRESS: '进行中', COMPLETED: '已完成', CANCELLED: '已取消', ARCHIVED: '已归档' }
 const statusLabel = (status) => labels[status] || status
 const totalItems = computed(() => editor.value?.state.snapshot.days.reduce((sum, day) => sum + day.items.length, 0) || 0)
-const mutationsDisabled = computed(() => planningBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
+const mutationsDisabled = computed(() => planningBusy.value || bookingReferenceBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
 const saveLabel = computed(() => refreshing.value ? '正在同步…' : ({ idle: '尚无更改', saving: '保存中…', saved: '已保存', error: '保存失败', conflict: '存在版本冲突' }[editor.value?.state.status] || ''))
 const operationErrorTitle = computed(() => {
   if (editor.value?.state.status === 'conflict') return '行程已在其他位置更新'
@@ -230,6 +255,16 @@ const load = async () => {
 const acceptPlanningSnapshot = (snapshot) => {
   if (snapshot) activateSnapshot(snapshot)
   planningBusy.value = false
+}
+const togglePlanning = () => {
+  if (mutationsDisabled.value) return
+  planningOpen.value = !planningOpen.value
+  if (planningOpen.value) bookingReferenceOpen.value = false
+}
+const toggleBookingReference = () => {
+  if (mutationsDisabled.value) return
+  bookingReferenceOpen.value = !bookingReferenceOpen.value
+  if (bookingReferenceOpen.value) planningOpen.value = false
 }
 const run = async (operation) => {
   operationError.value = null
