@@ -54,4 +54,9 @@ class IdentityModuleBoundaryTests {
     static final ArchRule currentMemberHasAnInterface = classes()
             .that().haveFullyQualifiedName("com.jiawa.lyw.identity.application.CurrentMemberProvider")
             .should().beInterfaces();
+
+    @ArchTest
+    static final ArchRule memberDirectoryHasAnInterface = classes()
+            .that().haveFullyQualifiedName("com.jiawa.lyw.identity.application.MemberDirectoryApplicationService")
+            .should().beInterfaces();
 }

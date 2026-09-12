@@ -24,7 +24,8 @@ import java.util.Objects;
 import java.util.Set;
 
 public class DefaultItineraryApplicationService implements
-        ItineraryApplicationService, ItineraryPlaceApplicationService, ItineraryArrangementApplicationService {
+        ItineraryApplicationService, ItineraryPlaceApplicationService, ItineraryArrangementApplicationService,
+        ItineraryOwnershipApplicationService {
     private static final String CREATE_OPERATION = "CREATE";
     private static final String UPDATE_OVERVIEW_OPERATION = "UPDATE_OVERVIEW";
     private static final String REPLACE_DESTINATIONS_OPERATION = "REPLACE_DESTINATIONS";
@@ -135,6 +136,35 @@ public class DefaultItineraryApplicationService implements
     @Transactional(readOnly = true)
     public void requireReferenceItinerary(long actorMemberId, long itineraryId) {
         get(actorMemberId, itineraryId);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Ownership requireOwnership(long actorMemberId, long itineraryId) {
+        ItineraryModels.Snapshot snapshot = lockForOwnership(actorMemberId, itineraryId);
+        return ownership(snapshot);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Ownership transfer(
+            long actorMemberId,
+            long itineraryId,
+            long expectedVersion,
+            long newOwnerMemberId
+    ) {
+        if (newOwnerMemberId <= 0 || newOwnerMemberId == actorMemberId) {
+            throw invalidItinerary();
+        }
+        ItineraryModels.Snapshot snapshot = lockForOwnership(actorMemberId, itineraryId);
+        assertVersion(snapshot, expectedVersion);
+        long nextVersion = snapshot.version() + 1;
+        if (repository.updateOwnerMemberId(
+                itineraryId, snapshot.version(), newOwnerMemberId, nextVersion, clock.instant()
+        ) != 1) {
+            throw versionConflict();
+        }
+        return new Ownership(itineraryId, newOwnerMemberId, nextVersion, snapshot.title());
     }
 
     @Override
@@ -618,6 +648,22 @@ public class DefaultItineraryApplicationService implements
                 .orElseThrow(DefaultItineraryApplicationService::notFound);
         accessPolicy.assertCanEdit(actorMemberId, itineraryId, snapshot.ownerMemberId());
         return snapshot;
+    }
+
+    private ItineraryModels.Snapshot lockForOwnership(long actorMemberId, long itineraryId) {
+        if (actorMemberId <= 0 || itineraryId <= 0) {
+            throw notFound();
+        }
+        ItineraryModels.Snapshot snapshot = repository.findSnapshotForUpdate(itineraryId)
+                .orElseThrow(DefaultItineraryApplicationService::notFound);
+        if (snapshot.ownerMemberId() != actorMemberId) {
+            throw notFound();
+        }
+        return snapshot;
+    }
+
+    private static Ownership ownership(ItineraryModels.Snapshot snapshot) {
+        return new Ownership(snapshot.id(), snapshot.ownerMemberId(), snapshot.version(), snapshot.title());
     }
 
     private ItineraryCommands.CommandResult replayIfPresent(

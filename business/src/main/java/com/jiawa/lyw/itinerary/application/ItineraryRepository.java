@@ -92,6 +92,14 @@ public interface ItineraryRepository {
             Instant now
     );
 
+    int updateOwnerMemberId(
+            long itineraryId,
+            long expectedVersion,
+            long ownerMemberId,
+            long nextVersion,
+            Instant now
+    );
+
     void deleteEmptyDaysOutside(long itineraryId, LocalDate startDate, LocalDate endDate);
 
     void deleteDestinations(long itineraryId);

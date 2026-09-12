@@ -1,6 +1,8 @@
 package com.jiawa.lyw.itinerary.application;
 
 import com.jiawa.lyw.itinerary.domain.ItineraryModels;
+import com.jiawa.lyw.itinerary.domain.ItineraryError;
+import com.jiawa.lyw.itinerary.domain.ItineraryException;
 import com.jiawa.lyw.itinerary.domain.ItineraryStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.Isolation;
@@ -21,7 +23,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class DefaultItineraryApplicationServiceTests {
@@ -86,6 +92,33 @@ class DefaultItineraryApplicationServiceTests {
         assertEquals(Isolation.READ_COMMITTED, transaction.isolation());
     }
 
+    @Test
+    void ownerTransferAdvancesTheCoreVersionAndChangesTheSingleOwner() {
+        ItineraryRepository repository = mock(ItineraryRepository.class);
+        when(repository.findSnapshotForUpdate(701L)).thenReturn(Optional.of(snapshot(3L)));
+        when(repository.updateOwnerMemberId(eq(701L), eq(3L), eq(88L), eq(4L), any(Instant.class)))
+                .thenReturn(1);
+        ItineraryOwnershipApplicationService ownership = (ItineraryOwnershipApplicationService) service(repository);
+
+        var transferred = ownership.transfer(42L, 701L, 3L, 88L);
+
+        assertEquals(701L, transferred.itineraryId());
+        assertEquals(88L, transferred.ownerMemberId());
+        assertEquals(4L, transferred.version());
+        verify(repository).updateOwnerMemberId(eq(701L), eq(3L), eq(88L), eq(4L), any(Instant.class));
+    }
+
+    @Test
+    void nonOwnerCannotTransferTheItinerary() {
+        ItineraryRepository repository = mock(ItineraryRepository.class);
+        when(repository.findSnapshotForUpdate(701L)).thenReturn(Optional.of(snapshot(3L)));
+        ItineraryOwnershipApplicationService ownership = (ItineraryOwnershipApplicationService) service(repository);
+
+        var exception = assertThrows(ItineraryException.class, () -> ownership.transfer(7L, 701L, 3L, 88L));
+
+        assertEquals(ItineraryError.ITINERARY_NOT_FOUND, exception.error());
+    }
+
     private ItineraryArrangementApplicationService service(ItineraryRepository repository) {
         return new DefaultItineraryApplicationService(
                 repository, new OwnerOnlyItineraryAccessPolicy(), new AtomicLong(900L)::incrementAndGet,
@@ -94,9 +127,13 @@ class DefaultItineraryApplicationServiceTests {
     }
 
     private ItineraryModels.Snapshot snapshot() {
+        return snapshot(1L);
+    }
+
+    private ItineraryModels.Snapshot snapshot(long version) {
         return new ItineraryModels.Snapshot(
                 701L, 42L, "杭州周末", LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 2),
-                ZoneId.of("Asia/Shanghai"), Currency.getInstance("CNY"), ItineraryStatus.DRAFT, 1L,
+                ZoneId.of("Asia/Shanghai"), Currency.getInstance("CNY"), ItineraryStatus.DRAFT, version,
                 List.of(), List.of(new ItineraryModels.Day(30L, LocalDate.of(2026, 9, 1), List.of()))
         );
     }

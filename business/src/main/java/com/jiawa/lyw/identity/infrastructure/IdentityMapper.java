@@ -11,6 +11,8 @@ import java.time.Instant;
 public interface IdentityMapper {
     MemberProfile findActiveProfile(@Param("memberId") long memberId);
 
+    MemberProfile findVerifiedProfileByEmail(@Param("email") String email);
+
     MemberAccount findAccountByEmailForUpdate(@Param("email") String email);
 
     void insertPendingAccountIfAbsent(@Param("id") long id, @Param("email") String email, @Param("hash") String hash, @Param("now") Instant now);

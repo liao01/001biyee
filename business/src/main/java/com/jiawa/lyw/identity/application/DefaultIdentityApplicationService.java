@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Isolation;
 import java.time.Clock;
 import java.util.Locale;
 
-public class DefaultIdentityApplicationService implements IdentityApplicationService {
+public class DefaultIdentityApplicationService implements IdentityApplicationService, MemberDirectoryApplicationService {
     private final IdentityMapper mapper;
     private final PasswordHasher passwords;
     private final RefreshSessionService sessions;
@@ -42,6 +42,21 @@ public class DefaultIdentityApplicationService implements IdentityApplicationSer
 
     @Override
     public MemberProfile currentMember() { return currentMember.profile(); }
+
+    @Override
+    public java.util.Optional<MemberEntry> findVerifiedByEmail(String email) {
+        if (email == null) {
+            return java.util.Optional.empty();
+        }
+        String normalized = email.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        MemberProfile profile = mapper.findVerifiedProfileByEmail(normalized);
+        return profile == null
+                ? java.util.Optional.empty()
+                : java.util.Optional.of(new MemberEntry(profile.id(), profile.name()));
+    }
 
     @Override
     @Transactional

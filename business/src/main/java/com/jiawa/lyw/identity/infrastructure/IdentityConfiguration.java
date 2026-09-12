@@ -58,10 +58,10 @@ public class IdentityConfiguration {
     }
 
     @Bean
-    IdentityApplicationService identityApplicationService(IdentityMapper mapper, PasswordHasher passwords,
-                                                          RefreshSessionService sessions, Clock clock,
-                                                          OneTimeTokenService oneTimeTokens, IdentityMailGateway mail,
-                                                          HttpCurrentMemberProvider currentMember) {
+    DefaultIdentityApplicationService identityApplicationService(IdentityMapper mapper, PasswordHasher passwords,
+                                                                 RefreshSessionService sessions, Clock clock,
+                                                                 OneTimeTokenService oneTimeTokens, IdentityMailGateway mail,
+                                                                 HttpCurrentMemberProvider currentMember) {
         return new DefaultIdentityApplicationService(mapper, passwords, sessions, clock, oneTimeTokens, mail, currentMember);
     }
 }

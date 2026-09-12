@@ -199,6 +199,17 @@ public final class MyBatisItineraryRepository implements ItineraryRepository {
     }
 
     @Override
+    public int updateOwnerMemberId(
+            long itineraryId,
+            long expectedVersion,
+            long ownerMemberId,
+            long nextVersion,
+            Instant now
+    ) {
+        return mapper.updateOwnerMemberId(itineraryId, expectedVersion, ownerMemberId, nextVersion, now);
+    }
+
+    @Override
     public void deleteEmptyDaysOutside(
             long itineraryId,
             java.time.LocalDate startDate,

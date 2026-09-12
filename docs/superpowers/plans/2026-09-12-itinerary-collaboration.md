@@ -76,7 +76,7 @@ Expected: PASS；负责人兼容、阅读者不可写、编辑者可写且未激
     git add business/src/main/java/com/jiawa/lyw/itinerary/application business/src/test/java/com/jiawa/lyw/itinerary/application
     git commit -m "feat: add collaborative itinerary access seam"
 
-### Task 2: 暴露受控会员目录与行程负责人正式接口
+### Task 2: 暴露受控会员目录与行程负责人正式接口（已完成）
 
 **Files:**
 - Create: `business/src/main/java/com/jiawa/lyw/identity/application/MemberDirectoryApplicationService.java`
@@ -94,20 +94,20 @@ Expected: PASS；负责人兼容、阅读者不可写、编辑者可写且未激
 - Consumes: 已验证账号状态、核心行程 owner_member_id、行程乐观版本。
 - Produces: `MemberDirectoryApplicationService.findVerifiedByEmail(email)` 和 `ItineraryOwnershipApplicationService.transfer(actor, itineraryId, expectedVersion, newOwnerMemberId)`。
 
-- [ ] **Step 1: 写失败的目录与转让测试。**
+- [x] **Step 1: 写失败的目录与转让测试。**
 
     assertThat(directory.findVerifiedByEmail(email))
         .contains(new MemberDirectoryApplicationService.MemberEntry(88L, displayName));
     assertThat(directory.findVerifiedByEmail(unverifiedEmail)).isEmpty();
     assertThat(ownership.transfer(42L, 100L, 3L, 88L).version()).isEqualTo(4L);
 
-- [ ] **Step 2: 运行测试确认失败。**
+- [x] **Step 2: 运行测试确认失败。**
 
 Run: `mvn --batch-mode --no-transfer-progress -pl business "-Dtest=DefaultIdentityApplicationServiceTests,DefaultItineraryApplicationServiceTests" test`
 
 Expected: FAIL，目录与转让接口尚未定义。
 
-- [ ] **Step 3: 实现最小、无凭据泄露的正式接口。**
+- [x] **Step 3: 实现最小、无凭据泄露的正式接口。**
 
     public interface MemberDirectoryApplicationService {
         record MemberEntry(long memberId, String displayName) { }
@@ -122,13 +122,13 @@ Expected: FAIL，目录与转让接口尚未定义。
 
 身份 Mapper 只返回会员 ID 与昵称，并过滤未验证或不可用账号；永不返回密码、令牌、手机或邮箱。行程仓储新增 `updateOwnerMemberId(itineraryId, expectedVersion, newOwnerMemberId, nextVersion, now)`；默认服务在锁定快照、验证负责人后调用它，受影响行数不是 1 时复用现有版本冲突错误。
 
-- [ ] **Step 4: 运行测试。**
+- [x] **Step 4: 运行测试。**
 
 Run: `mvn --batch-mode --no-transfer-progress -pl business "-Dtest=DefaultIdentityApplicationServiceTests,DefaultItineraryApplicationServiceTests,IdentityModuleBoundaryTests,ItineraryModuleBoundaryTests" test`
 
 Expected: PASS；目录不暴露凭据，只有负责人可转让，版本冲突不更新负责人。
 
-- [ ] **Step 5: 提交正式跨模块接口。**
+- [x] **Step 5: 提交正式跨模块接口。**
 
     git add business/src/main/java/com/jiawa/lyw/identity business/src/main/java/com/jiawa/lyw/itinerary business/src/test/java/com/jiawa/lyw
     git commit -m "feat: expose itinerary collaboration application ports"

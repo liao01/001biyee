@@ -42,6 +42,13 @@ class ItineraryModuleBoundaryTests {
             .should().beInterfaces();
 
     @ArchTest
+    static final ArchRule itineraryOwnershipHasAnInterface = classes()
+            .that().haveFullyQualifiedName(
+                    "com.jiawa.lyw.itinerary.application.ItineraryOwnershipApplicationService"
+            )
+            .should().beInterfaces();
+
+    @ArchTest
     static final ArchRule transactionalItineraryServiceSupportsSpringProxying = classes()
             .that().haveFullyQualifiedName(
                     "com.jiawa.lyw.itinerary.application.DefaultItineraryApplicationService"

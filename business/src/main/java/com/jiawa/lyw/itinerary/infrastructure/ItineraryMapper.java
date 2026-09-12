@@ -109,6 +109,14 @@ public interface ItineraryMapper {
             @Param("now") Instant now
     );
 
+    int updateOwnerMemberId(
+            @Param("itineraryId") long itineraryId,
+            @Param("expectedVersion") long expectedVersion,
+            @Param("ownerMemberId") long ownerMemberId,
+            @Param("nextVersion") long nextVersion,
+            @Param("now") Instant now
+    );
+
     void deleteEmptyDaysOutside(
             @Param("itineraryId") long itineraryId,
             @Param("startDate") java.time.LocalDate startDate,

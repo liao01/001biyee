@@ -5,6 +5,10 @@
     SELECT id, name FROM member
     WHERE id = #{memberId} AND account_status = 'ACTIVE' AND email_verified_at IS NOT NULL
   </select>
+  <select id="findVerifiedProfileByEmail" resultType="com.jiawa.lyw.identity.domain.MemberProfile">
+    SELECT id, name FROM member
+    WHERE email = #{email} AND account_status = 'ACTIVE' AND email_verified_at IS NOT NULL
+  </select>
   <insert id="insertPendingAccountIfAbsent">
     INSERT INTO member (id, email, password_hash, password_algorithm, account_status, name, created_at, updated_at)
     VALUES (#{id}, #{email}, #{hash}, 'BCRYPT', 'PENDING_VERIFICATION', '旅行者', #{now}, #{now})

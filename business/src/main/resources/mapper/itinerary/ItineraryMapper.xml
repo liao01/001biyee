@@ -135,6 +135,12 @@
     WHERE id = #{itineraryId} AND version = #{expectedVersion}
   </update>
 
+  <update id="updateOwnerMemberId">
+    UPDATE itinerary
+    SET owner_member_id = #{ownerMemberId}, version = #{nextVersion}, updated_at = #{now}
+    WHERE id = #{itineraryId} AND version = #{expectedVersion}
+  </update>
+
   <delete id="deleteEmptyDaysOutside">
     DELETE day_row
     FROM itinerary_day day_row
