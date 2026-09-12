@@ -13,14 +13,21 @@ public final class BookingReferenceCommandHasher {
     private static final String SEPARATOR = "\u001f";
 
     public String hashExternal(long actorMemberId, long itineraryId, long dayId, CandidateDraft candidate) {
-        return hash("EXTERNAL", actorMemberId, itineraryId, dayId, candidate);
+        return hash("EXTERNAL", actorMemberId, itineraryId, dayId, candidate, true);
     }
 
     public String hashManual(long actorMemberId, long itineraryId, long dayId, CandidateDraft candidate) {
-        return hash("MANUAL", actorMemberId, itineraryId, dayId, candidate);
+        return hash("MANUAL", actorMemberId, itineraryId, dayId, candidate, false);
     }
 
-    private String hash(String operation, long actorMemberId, long itineraryId, long dayId, CandidateDraft candidate) {
+    private String hash(
+            String operation,
+            long actorMemberId,
+            long itineraryId,
+            long dayId,
+            CandidateDraft candidate,
+            boolean includeSourceUpdatedAt
+    ) {
         if (actorMemberId <= 0 || itineraryId <= 0 || dayId <= 0 || candidate == null) {
             throw new IllegalArgumentException("confirmation identity and candidate are required");
         }
@@ -29,7 +36,8 @@ public final class BookingReferenceCommandHasher {
                 Long.toString(actorMemberId), Long.toString(itineraryId), Long.toString(dayId),
                 candidate.type().name(), candidate.title(), value(candidate.summary()), value(candidate.placeName()),
                 instant(candidate.startAt()), instant(candidate.endAt()), candidate.sourceKind().name(),
-                candidate.sourceName(), instant(candidate.sourceUpdatedAt()), decimal(candidate.referencePrice()),
+                candidate.sourceName(), includeSourceUpdatedAt ? instant(candidate.sourceUpdatedAt()) : "",
+                decimal(candidate.referencePrice()),
                 value(candidate.currency()), value(candidate.externalUrl() == null ? null : candidate.externalUrl().toString())
         );
         try {

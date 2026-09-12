@@ -9,6 +9,8 @@ public interface ItineraryArrangementApplicationService {
 
     ReferenceDay requireReferenceDay(long actorMemberId, long itineraryId, long dayId);
 
+    void requireReferenceItinerary(long actorMemberId, long itineraryId);
+
     ItineraryCommands.CommandResult appendReferenceItem(
             long actorMemberId,
             long itineraryId,

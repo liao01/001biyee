@@ -18,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
@@ -36,6 +37,14 @@ class DefaultItineraryApplicationServiceTests {
         assertEquals(30L, day.dayId());
         assertEquals(LocalDate.of(2026, 9, 1), day.date());
         assertEquals("CNY", day.baseCurrency());
+    }
+
+    @Test
+    void verifiesReferenceReadAccessEvenWhenNoConfirmedReferenceExistsYet() {
+        ItineraryRepository repository = mock(ItineraryRepository.class);
+        when(repository.findSnapshot(701L)).thenReturn(Optional.of(snapshot()));
+
+        assertDoesNotThrow(() -> service(repository).requireReferenceItinerary(42L, 701L));
     }
 
     @Test

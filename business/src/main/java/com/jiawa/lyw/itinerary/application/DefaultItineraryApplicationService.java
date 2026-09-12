@@ -132,6 +132,12 @@ public class DefaultItineraryApplicationService implements
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public void requireReferenceItinerary(long actorMemberId, long itineraryId) {
+        get(actorMemberId, itineraryId);
+    }
+
+    @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ItineraryCommands.CommandResult appendReferenceItem(
             long actorMemberId,

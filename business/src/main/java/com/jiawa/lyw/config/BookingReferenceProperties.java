@@ -23,19 +23,37 @@ public record BookingReferenceProperties(
         int maxResults
 ) {
     private static final Duration MAX_TIMEOUT = Duration.ofMinutes(2);
+    private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(1);
+    private static final Duration DEFAULT_RESPONSE_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration DEFAULT_FRESH_TTL = Duration.ofMinutes(5);
+    private static final Duration DEFAULT_FALLBACK_TTL = Duration.ofMinutes(30);
     private static final int MIN_RESPONSE_BYTES = 1_024;
     private static final int MAX_RESPONSE_BYTES = 512 * 1_024;
+    private static final int DEFAULT_RESPONSE_BYTES = 256 * 1_024;
+    private static final int DEFAULT_MAX_RESULTS = 20;
 
     public BookingReferenceProperties {
-        if (providerBaseUrl == null || providerBaseUrl.getScheme() == null
-                || !Set.of("http", "https").contains(providerBaseUrl.getScheme().toLowerCase(Locale.ROOT))
-                || providerBaseUrl.getHost() == null || providerBaseUrl.getUserInfo() != null
-                || providerBaseUrl.getRawQuery() != null || providerBaseUrl.getRawFragment() != null) {
-            throw new IllegalArgumentException("Booking reference provider base URL is invalid");
+        connectTimeout = connectTimeout == null ? DEFAULT_CONNECT_TIMEOUT : connectTimeout;
+        responseTimeout = responseTimeout == null ? DEFAULT_RESPONSE_TIMEOUT : responseTimeout;
+        freshTtl = freshTtl == null ? DEFAULT_FRESH_TTL : freshTtl;
+        fallbackTtl = fallbackTtl == null ? DEFAULT_FALLBACK_TTL : fallbackTtl;
+        maxResponseBytes = maxResponseBytes == 0 ? DEFAULT_RESPONSE_BYTES : maxResponseBytes;
+        maxResults = maxResults == 0 ? DEFAULT_MAX_RESULTS : maxResults;
+        if (providerBaseUrl != null) {
+            if (providerBaseUrl.getScheme() == null
+                    || !Set.of("http", "https").contains(providerBaseUrl.getScheme().toLowerCase(Locale.ROOT))
+                    || providerBaseUrl.getHost() == null || providerBaseUrl.getUserInfo() != null
+                    || providerBaseUrl.getRawQuery() != null || providerBaseUrl.getRawFragment() != null) {
+                throw new IllegalArgumentException("Booking reference provider base URL is invalid");
+            }
+            providerToken = secret(providerToken, 16, "Booking reference provider token");
+            providerSourceName = text(providerSourceName, 100, "Booking reference provider source name");
+            candidateSigningKey = secret(candidateSigningKey, 32, "Booking reference candidate signing key");
+        } else {
+            providerToken = optionalSecret(providerToken, 16, "Booking reference provider token");
+            providerSourceName = optionalText(providerSourceName, 100, "Booking reference provider source name");
+            candidateSigningKey = optionalSecret(candidateSigningKey, 32, "Booking reference candidate signing key");
         }
-        providerToken = secret(providerToken, 16, "Booking reference provider token");
-        providerSourceName = text(providerSourceName, 100, "Booking reference provider source name");
-        candidateSigningKey = secret(candidateSigningKey, 32, "Booking reference candidate signing key");
         if (!positiveAtMost(connectTimeout) || !positiveAtMost(responseTimeout)) {
             throw new IllegalArgumentException("Booking reference timeout is outside the safe range");
         }
@@ -83,5 +101,19 @@ public record BookingReferenceProperties(
             throw new IllegalArgumentException(name + " is missing or invalid");
         }
         return normalized;
+    }
+
+    private static String optionalSecret(String value, int minimumBytes, String name) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return secret(value, minimumBytes, name);
+    }
+
+    private static String optionalText(String value, int maximum, String name) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return text(value, maximum, name);
     }
 }

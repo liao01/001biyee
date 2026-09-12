@@ -1,10 +1,13 @@
 package com.jiawa.lyw.config;
 
 import com.jiawa.lyw.bookingreference.application.BookingReferenceRepository;
+import com.jiawa.lyw.bookingreference.application.BookingReferenceApplicationService;
 import com.jiawa.lyw.bookingreference.application.BookingReferenceSearchCache;
 import com.jiawa.lyw.bookingreference.application.BookingReferenceSearchGateway;
 import com.jiawa.lyw.bookingreference.application.CandidateTokenService;
 import com.jiawa.lyw.bookingreference.application.DefaultCandidateTokenService;
+import com.jiawa.lyw.bookingreference.application.DefaultBookingReferenceApplicationService;
+import com.jiawa.lyw.bookingreference.application.BookingReferenceCommandHasher;
 import com.jiawa.lyw.bookingreference.domain.BookingReferenceError;
 import com.jiawa.lyw.bookingreference.domain.BookingReferenceException;
 import com.jiawa.lyw.bookingreference.domain.BookingReferenceModels;
@@ -13,6 +16,8 @@ import com.jiawa.lyw.bookingreference.infrastructure.BookingReferenceMapper;
 import com.jiawa.lyw.bookingreference.infrastructure.HttpBookingReferenceSearchGateway;
 import com.jiawa.lyw.bookingreference.infrastructure.MyBatisBookingReferenceRepository;
 import com.jiawa.lyw.bookingreference.infrastructure.RedisBookingReferenceSearchCache;
+import com.jiawa.lyw.itinerary.application.ItineraryArrangementApplicationService;
+import com.jiawa.lyw.itinerary.application.ItineraryIdGenerator;
 import org.apache.ibatis.annotations.Mapper;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -24,11 +29,12 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.time.Instant;
-import java.util.List;
+import java.time.Clock;
 
 /** 预订参考模块的装配：无供应商配置时保留手工录入所需的安全降级能力。 */
 @Configuration
 @MapperScan(basePackageClasses = BookingReferenceMapper.class, annotationClass = Mapper.class)
+@EnableConfigurationProperties(BookingReferenceProperties.class)
 public class BookingReferenceConfiguration {
     @Bean
     BookingReferenceRepository bookingReferenceRepository(BookingReferenceMapper mapper) {
@@ -38,6 +44,23 @@ public class BookingReferenceConfiguration {
     @Bean
     BookingReferenceSearchCache bookingReferenceSearchCache(StringRedisTemplate redis) {
         return new RedisBookingReferenceSearchCache(redis);
+    }
+
+    @Bean
+    BookingReferenceApplicationService bookingReferenceApplicationService(
+            BookingReferenceRepository repository,
+            ItineraryArrangementApplicationService arrangements,
+            BookingReferenceSearchGateway gateway,
+            BookingReferenceSearchCache cache,
+            CandidateTokenService tokens,
+            ItineraryIdGenerator ids,
+            Clock clock,
+            BookingReferenceProperties properties
+    ) {
+        return new DefaultBookingReferenceApplicationService(
+                repository, arrangements, gateway, cache, tokens, new BookingReferenceCommandHasher(), ids, clock,
+                properties.freshTtl(), properties.fallbackTtl()
+        );
     }
 
     @Bean
@@ -71,7 +94,6 @@ public class BookingReferenceConfiguration {
 
     @Configuration
     @ConditionalOnProperty(prefix = "app.booking-reference", name = "provider-base-url")
-    @EnableConfigurationProperties(BookingReferenceProperties.class)
     static class ProviderConfiguration {
         @Bean
         @Primary
