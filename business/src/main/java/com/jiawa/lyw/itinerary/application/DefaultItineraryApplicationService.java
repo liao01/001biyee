@@ -25,7 +25,7 @@ import java.util.Set;
 
 public class DefaultItineraryApplicationService implements
         ItineraryApplicationService, ItineraryPlaceApplicationService, ItineraryArrangementApplicationService,
-        ItineraryOwnershipApplicationService {
+        ItineraryOwnershipApplicationService, ItineraryFinancialAccessApplicationService {
     private static final String CREATE_OPERATION = "CREATE";
     private static final String UPDATE_OVERVIEW_OPERATION = "UPDATE_OVERVIEW";
     private static final String REPLACE_DESTINATIONS_OPERATION = "REPLACE_DESTINATIONS";
@@ -136,6 +136,29 @@ public class DefaultItineraryApplicationService implements
     @Transactional(readOnly = true)
     public void requireReferenceItinerary(long actorMemberId, long itineraryId) {
         get(actorMemberId, itineraryId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public FinancialContext requireExpenseRead(long actorMemberId, long itineraryId) {
+        ItineraryModels.Snapshot snapshot = get(actorMemberId, itineraryId);
+        boolean editable = true;
+        try {
+            accessPolicy.assertCanEdit(actorMemberId, itineraryId, snapshot.ownerMemberId());
+        } catch (ItineraryException denied) {
+            if (denied.error() != ItineraryError.ITINERARY_NOT_FOUND) {
+                throw denied;
+            }
+            editable = false;
+        }
+        return new FinancialContext(snapshot.status(), snapshot.baseCurrency(), editable);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public FinancialContext requireExpenseWrite(long actorMemberId, long itineraryId) {
+        ItineraryModels.Snapshot snapshot = lockForEdit(actorMemberId, itineraryId);
+        return new FinancialContext(snapshot.status(), snapshot.baseCurrency(), true);
     }
 
     @Override

@@ -1,0 +1,11 @@
+package com.jiawa.lyw.itineraryexpense.domain;
+
+public enum ExpenseError {
+    INVALID_EXPENSE,
+    CURRENCY_MISMATCH,
+    EXPENSE_STATUS_NOT_ALLOWED,
+    INVALID_PARTICIPANT,
+    EXPENSE_NOT_FOUND,
+    EXPENSE_ALREADY_CORRECTED,
+    IDEMPOTENCY_CONFLICT
+}

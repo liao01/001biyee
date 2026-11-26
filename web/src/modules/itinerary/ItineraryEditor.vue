@@ -39,6 +39,9 @@
             aria-controls="itinerary-collaboration-workspace"
             @click="toggleCollaboration"
           >{{ collaborationOpen ? '收起协作' : '行程协作' }}</button>
+          <button class="travel-secondary-button" type="button"
+            :aria-expanded="expenseOpen" aria-controls="itinerary-expense-workspace"
+            @click="expenseOpen = !expenseOpen">预算与费用</button>
           <span :class="['itinerary-status', `itinerary-status--${editor.state.snapshot.status.toLowerCase()}`]">{{ statusLabel(editor.state.snapshot.status) }}</span>
           <span role="status" aria-live="polite" aria-atomic="true">{{ saveLabel }}</span>
         </div>
@@ -53,6 +56,15 @@
         <button v-else class="travel-secondary-button" type="button" aria-label="重试保存" @click="retry">重试</button>
       </div>
 
+      <ItineraryExpensePanel
+        v-if="expenseOpen"
+        id="itinerary-expense-workspace"
+        :key="`${editor.state.snapshot.id}:${currentMemberId}:${editor.state.snapshot.version}`"
+        :itinerary-id="editor.state.snapshot.id"
+        :member-id="currentMemberId"
+        :disabled="mutationsDisabled"
+        @close="expenseOpen = false"
+      />
       <section :class="['itinerary-editor-layout', { 'has-planning': planningOpen, 'has-booking-reference': bookingReferenceOpen, 'has-collaboration': collaborationOpen }]">
         <ItineraryPlanningPanel
           v-if="planningOpen"
@@ -217,6 +229,7 @@ import ItineraryPlanningPanel from '../itinerary-planning/ItineraryPlanningPanel
 import BookingReferencePanel from '../itinerary-booking-reference/BookingReferencePanel.vue'
 import { bookingReferenceHttp, bookingReferenceHttpKey } from '../itinerary-booking-reference/bookingReferenceHttp.js'
 import ItineraryCollaborationPanel from '../itinerary-collaboration/ItineraryCollaborationPanel.vue'
+import ItineraryExpensePanel from '../itinerary-expense/ItineraryExpensePanel.vue'
 import store from '../../store/index.js'
 import './itinerary.css'
 
@@ -236,6 +249,7 @@ const planningBusy = ref(false)
 const bookingReferenceOpen = ref(false)
 const bookingReferenceBusy = ref(false)
 const collaborationOpen = ref(false)
+const expenseOpen = ref(false)
 const collaborationAccess = ref({ known: false, canEdit: false, isOwner: false })
 const placePickerItem = ref(null)
 const placeSaving = ref(false)

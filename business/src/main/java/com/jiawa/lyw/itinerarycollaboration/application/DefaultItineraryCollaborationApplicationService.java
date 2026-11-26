@@ -261,6 +261,7 @@ public class DefaultItineraryCollaborationApplicationService implements Itinerar
         memberIds.add(context.ownerMemberId());
         relationships.forEach(member -> memberIds.add(member.memberId()));
         Map<Long, String> displayNames = directory.findByIds(memberIds).stream()
+                .filter(member -> member.displayName() != null)
                 .collect(java.util.stream.Collectors.toMap(
                         MemberDirectoryApplicationService.MemberEntry::memberId,
                         MemberDirectoryApplicationService.MemberEntry::displayName,

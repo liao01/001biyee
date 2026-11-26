@@ -12,6 +12,7 @@ from tests.scripts.mysql_migration_harness import PROJECT_ROOT, load_local_mysql
 CONTAINER_INTEGRATION_TESTS = (
     "com.jiawa.lyw.itinerary.api.ItineraryHttpIT",
     "com.jiawa.lyw.itinerarycollaboration.api.ItineraryCollaborationHttpIT",
+    "com.jiawa.lyw.itineraryexpense.api.ItineraryExpenseHttpIT",
     "com.jiawa.lyw.bookingreference.api.BookingReferenceHttpIT",
     "com.jiawa.lyw.itinerarymap.api.ItineraryMapHttpIT",
     "com.jiawa.lyw.itinerarymap.infrastructure.RedisRouteReferenceCacheIT",
