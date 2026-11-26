@@ -7,5 +7,7 @@ public interface ItineraryOwnershipApplicationService {
 
     Ownership requireOwnership(long actorMemberId, long itineraryId);
 
+    Ownership requireReadable(long actorMemberId, long itineraryId);
+
     Ownership transfer(long actorMemberId, long itineraryId, long expectedVersion, long newOwnerMemberId);
 }

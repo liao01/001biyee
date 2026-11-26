@@ -146,6 +146,18 @@ public class DefaultItineraryApplicationService implements
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Ownership requireReadable(long actorMemberId, long itineraryId) {
+        if (actorMemberId <= 0 || itineraryId <= 0) {
+            throw notFound();
+        }
+        ItineraryModels.Snapshot snapshot = repository.findSnapshot(itineraryId)
+                .orElseThrow(DefaultItineraryApplicationService::notFound);
+        accessPolicy.assertCanRead(actorMemberId, itineraryId, snapshot.ownerMemberId());
+        return ownership(snapshot);
+    }
+
+    @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Ownership transfer(
             long actorMemberId,

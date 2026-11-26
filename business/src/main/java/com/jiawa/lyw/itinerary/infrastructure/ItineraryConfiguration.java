@@ -1,14 +1,17 @@
 package com.jiawa.lyw.itinerary.infrastructure;
 
 import cn.hutool.core.util.IdUtil;
+import com.jiawa.lyw.itinerary.application.CollaborativeItineraryAccessPolicy;
 import com.jiawa.lyw.itinerary.application.DefaultItineraryApplicationService;
 import com.jiawa.lyw.itinerary.application.ItineraryAccessPolicy;
 import com.jiawa.lyw.itinerary.application.ItineraryCommandHasher;
 import com.jiawa.lyw.itinerary.application.ItineraryIdGenerator;
+import com.jiawa.lyw.itinerary.application.ItineraryMemberAccessResolver;
 import com.jiawa.lyw.itinerary.application.ItineraryRepository;
 import com.jiawa.lyw.itinerary.application.OwnerOnlyItineraryAccessPolicy;
 import org.apache.ibatis.annotations.Mapper;
 import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -23,8 +26,11 @@ public class ItineraryConfiguration {
     }
 
     @Bean
-    ItineraryAccessPolicy itineraryAccessPolicy() {
-        return new OwnerOnlyItineraryAccessPolicy();
+    ItineraryAccessPolicy itineraryAccessPolicy(ObjectProvider<ItineraryMemberAccessResolver> resolver) {
+        ItineraryMemberAccessResolver memberAccessResolver = resolver.getIfAvailable();
+        return memberAccessResolver == null
+                ? new OwnerOnlyItineraryAccessPolicy()
+                : new CollaborativeItineraryAccessPolicy(memberAccessResolver);
     }
 
     @Bean

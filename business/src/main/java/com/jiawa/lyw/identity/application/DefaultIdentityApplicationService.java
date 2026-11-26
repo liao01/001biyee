@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Locale;
 
 public class DefaultIdentityApplicationService implements IdentityApplicationService, MemberDirectoryApplicationService {
@@ -56,6 +57,20 @@ public class DefaultIdentityApplicationService implements IdentityApplicationSer
         return profile == null
                 ? java.util.Optional.empty()
                 : java.util.Optional.of(new MemberEntry(profile.id(), profile.name()));
+    }
+
+    @Override
+    public List<MemberEntry> findByIds(List<Long> memberIds) {
+        if (memberIds == null || memberIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> normalized = memberIds.stream().filter(id -> id != null && id > 0).distinct().toList();
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+        return mapper.findProfilesByIds(normalized).stream()
+                .map(profile -> new MemberEntry(profile.id(), profile.name()))
+                .toList();
     }
 
     @Override

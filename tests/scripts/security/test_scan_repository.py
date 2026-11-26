@@ -154,6 +154,43 @@ class ScanTextTests(unittest.TestCase):
             {finding.rule_id for finding in business_row_findings},
         )
 
+    def test_allows_only_collaboration_migration_schema_expectations(self):
+        migration_path = Path("sql/migrations/20260912_itinerary_collaboration.sql")
+        for temporary_table in (
+            "itinerary_collaboration_expected_tables",
+            "itinerary_collaboration_expected_columns",
+            "itinerary_collaboration_expected_indexes",
+            "itinerary_collaboration_expected_foreign_keys",
+            "itinerary_collaboration_expected_checks",
+        ):
+            with self.subTest(temporary_table=temporary_table):
+                findings = scan_text(
+                    migration_path,
+                    f"INSERT INTO {temporary_table} VALUES (1, 'schema-only');",
+                )
+                self.assertNotIn(
+                    "sql-data-row",
+                    {finding.rule_id for finding in findings},
+                )
+
+        business_row_findings = scan_text(
+            migration_path,
+            "INSERT INTO itinerary_collaboration_member (id, member_id) VALUES (1, 2);",
+        )
+        copied_pattern_findings = scan_text(
+            Path("sql/migrations/another_migration.sql"),
+            "INSERT INTO itinerary_collaboration_expected_columns VALUES (1, 'schema-only');",
+        )
+
+        self.assertIn(
+            "sql-data-row",
+            {finding.rule_id for finding in business_row_findings},
+        )
+        self.assertIn(
+            "sql-data-row",
+            {finding.rule_id for finding in copied_pattern_findings},
+        )
+
     def test_allows_empty_password_form_field(self):
         findings = scan_text(
             Path("web/src/view/login.vue"),

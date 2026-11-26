@@ -4,13 +4,14 @@
 
 ## 正式事实源
 
-- 行程核心五表的结构、约束与收敛检查以 [`20260901_itinerary_core.sql`](../../sql/migrations/20260901_itinerary_core.sql) 为正式升级脚本；正式地点引用表以 [`20260905_itinerary_daily_map.sql`](../../sql/migrations/20260905_itinerary_daily_map.sql) 为正式升级脚本。已确认预订参考表以 [`20260912_itinerary_booking_reference.sql`](../../sql/migrations/20260912_itinerary_booking_reference.sql) 为正式升级脚本。全新环境初始化由 [`travel_share.sql`](../../sql/travel_share.sql) 提供相同表契约。
+- 行程核心五表的结构、约束与收敛检查以 [`20260901_itinerary_core.sql`](../../sql/migrations/20260901_itinerary_core.sql) 为正式升级脚本；正式地点引用表以 [`20260905_itinerary_daily_map.sql`](../../sql/migrations/20260905_itinerary_daily_map.sql) 为正式升级脚本。已确认预订参考表以 [`20260912_itinerary_booking_reference.sql`](../../sql/migrations/20260912_itinerary_booking_reference.sql) 为正式升级脚本；成员协作扩展以 [`20260912_itinerary_collaboration.sql`](../../sql/migrations/20260912_itinerary_collaboration.sql) 为正式升级脚本。全新环境初始化由 [`travel_share.sql`](../../sql/travel_share.sql) 提供相同表契约。
 - 领域不变量和状态行为以 [`ItineraryRules.java`](../../business/src/main/java/com/jiawa/lyw/itinerary/domain/ItineraryRules.java) 为准，本文不复制完整状态枚举或迁移矩阵。
 - 写入事务、幂等和版本判断以 [`DefaultItineraryApplicationService.java`](../../business/src/main/java/com/jiawa/lyw/itinerary/application/DefaultItineraryApplicationService.java) 为准；模块外不得直接调用内部 Mapper。
 - 持久化端口由 [`ItineraryRepository.java`](../../business/src/main/java/com/jiawa/lyw/itinerary/application/ItineraryRepository.java) 定义，MyBatis 映射只负责参数绑定和数据装配。
 - HTTP 边界以 [`ItineraryController.java`](../../business/src/main/java/com/jiawa/lyw/itinerary/api/ItineraryController.java) 为准；可执行行为契约以 [`ItineraryHttpIT.java`](../../business/src/test/java/com/jiawa/lyw/itinerary/api/ItineraryHttpIT.java) 为准。
 - 正式地点引用和可失效路线参考的唯一扩展口径见[每日地图数据链路](itinerary-map.md)；本页不重复维护该模块的字段、缓存或供应商边界。
 - 已确认预订参考的唯一扩展口径见[预订参考数据链路](itinerary-booking-reference.md)；本页不复制其字段、缓存、候选令牌或供应商规则。
+- 成员协作关系、邀请、站内通知与转让审计的唯一扩展口径见[行程成员协作数据链路](itinerary-collaboration.md)；负责人仍只以本页 `itinerary.owner_member_id` 为事实源，本页不复制协作表字段或权限状态。
 
 ## 六张正式 MySQL 事实源表
 

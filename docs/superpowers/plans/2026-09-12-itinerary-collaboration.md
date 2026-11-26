@@ -181,7 +181,7 @@ Expected: PASS；迁移可收敛，关系锁、命令唯一键、变更和通知
     git add sql/travel_share.sql sql/migrations/20260912_itinerary_collaboration.sql tests/scripts/test_itinerary_collaboration_migration.py business/src/main/java/com/jiawa/lyw/itinerarycollaboration business/src/test/java/com/jiawa/lyw/itinerarycollaboration
     git commit -m "feat: persist itinerary collaboration facts"
 
-### Task 4: 实现协作用例、原子负责人转让与权限解析器
+### Task 4: 实现协作用例、原子负责人转让与权限解析器（实现与验证完成，待提交）
 
 **Files:**
 - Create: `business/src/main/java/com/jiawa/lyw/itinerarycollaboration/application/ItineraryCollaborationApplicationService.java`
@@ -196,7 +196,7 @@ Expected: PASS；迁移可收敛，关系锁、命令唯一键、变更和通知
 - Consumes: Task 1 resolver/policy、Task 2 directory/ownership、Task 3 repository。
 - Produces: 邀请、接受、拒绝、角色调整、移除、转让、成员投影和通知读取的正式协作服务。
 
-- [ ] **Step 1: 写领域用例失败测试。**
+- [x] **Step 1: 写领域用例失败测试。**
 
     var invited = service.invite(42L, 100L, new InviteCommand(commandId, email, Role.EDITOR));
     assertThat(invited.state()).isEqualTo(MemberState.INVITED);
@@ -205,13 +205,13 @@ Expected: PASS；迁移可收敛，关系锁、命令唯一键、变更和通知
 
 同一测试类还必须覆盖未知/未验证账号、拒绝与移除立即失效、只读成员不被解析为编辑者、同命令才重放、转让后新负责人唯一且旧负责人成为编辑者，以及通知或变更写入失败时全部回滚。
 
-- [ ] **Step 2: 运行测试确认失败。**
+- [x] **Step 2: 运行测试确认失败。**
 
 Run: `mvn --batch-mode --no-transfer-progress -pl business "-Dtest=DefaultItineraryCollaborationApplicationServiceTests" test`
 
 Expected: FAIL，协作应用服务尚不存在。
 
-- [ ] **Step 3: 实现事务用例。**
+- [x] **Step 3: 实现事务用例。**
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TransferView transferOwnership(long actor, long itineraryId, TransferCommand command) {
@@ -229,7 +229,7 @@ Expected: FAIL，协作应用服务尚不存在。
 
 所有写用例先预留协作命令，再锁定关系与检查状态，最后同事务写关系、变更和通知并完成命令。哈希只包含规范化命令载荷。配置将 `RepositoryBackedItineraryMemberAccessResolver` 注入 `CollaborativeItineraryAccessPolicy`，替换运行时 OwnerOnly 策略。
 
-- [ ] **Step 4: 运行应用与架构测试。**
+- [x] **Step 4: 运行应用与架构测试。**
 
 Run: `mvn --batch-mode --no-transfer-progress -pl business "-Dtest=DefaultItineraryCollaborationApplicationServiceTests,CollaborativeItineraryAccessPolicyTests,ItineraryModuleBoundaryTests" test`
 
@@ -240,7 +240,7 @@ Expected: PASS；关系状态转换、幂等、转让和授权语义受测试覆
     git add business/src/main/java/com/jiawa/lyw/itinerarycollaboration business/src/main/java/com/jiawa/lyw/itinerary/infrastructure/ItineraryConfiguration.java business/src/test/java/com/jiawa/lyw/itinerarycollaboration
     git commit -m "feat: manage itinerary collaboration lifecycle"
 
-### Task 5: 提供受保护的 HTTP 工作流与完整容器集成测试
+### Task 5: 提供受保护的 HTTP 工作流与完整容器集成测试（实现与验证完成，待提交）
 
 **Files:**
 - Create: `business/src/main/java/com/jiawa/lyw/itinerarycollaboration/api/ItineraryCollaborationController.java`
@@ -254,7 +254,7 @@ Expected: PASS；关系状态转换、幂等、转让和授权语义受测试覆
 - Consumes: Task 4 ItineraryCollaborationApplicationService 与现有 CurrentMemberProvider。
 - Produces: 规格的协作 HTTP 端点及容器验收证据。
 
-- [ ] **Step 1: 写 MockMvc/Testcontainers 失败测试。**
+- [x] **Step 1: 写 MockMvc/Testcontainers 失败测试。**
 
     mockMvc.perform(post(acceptPath, invitationId).with(jwtMember(88L))
             .contentType(APPLICATION_JSON).content(acceptRequest))
@@ -263,17 +263,17 @@ Expected: PASS；关系状态转换、幂等、转让和授权语义受测试覆
 
 覆盖负责人邀请/调整/移除/转让、受邀人接受/拒绝、成员列表、通知分页与仅本人标记已读。每个响应以 CommonResp 包裹并带 Cache-Control no-store；非负责人管理请求不得改变数据。
 
-- [ ] **Step 2: 确认端点测试失败。**
+- [x] **Step 2: 确认端点测试失败。**
 
 Run: `mvn --batch-mode --no-transfer-progress -pl business -Pintegration -Dit.test=ItineraryCollaborationHttpIT verify`
 
 Expected: FAIL，路由和控制器尚不存在。
 
-- [ ] **Step 3: 实现 HTTP 映射与架构防回流。**
+- [x] **Step 3: 实现 HTTP 映射与架构防回流。**
 
 控制器只从 CurrentMemberProvider 取 actor 并调用协作接口，禁止比较角色、查询 Mapper 或读取身份资料。异常处理将领域校验映射为稳定 CommonResp 错误。ArchUnit 断言协作模块不依赖行程或身份基础设施、行程模块不依赖协作基础设施、Controller 不调用角色解析器。
 
-- [ ] **Step 4: 运行 HTTP、架构及容器回归。**
+- [x] **Step 4: 运行 HTTP、架构及容器回归。**
 
 Run: `mvn --batch-mode --no-transfer-progress -pl business "-Dtest=ItineraryCollaborationModuleBoundaryTests" test; python -m scripts.run_backend_integration --containers`
 
@@ -284,7 +284,7 @@ Expected: PASS；新 HTTP IT 被 runner 发现，Docker 容器测试后自动清
     git add business/src/main/java/com/jiawa/lyw/itinerarycollaboration/api business/src/test/java/com/jiawa/lyw/itinerarycollaboration/api business/src/test/java/com/jiawa/lyw/architecture/ItineraryCollaborationModuleBoundaryTests.java scripts/run_backend_integration.py
     git commit -m "feat: expose itinerary collaboration workflow"
 
-### Task 6: 在行程编辑器提供成员协作与站内通知界面
+### Task 6: 在行程编辑器提供成员协作与站内通知界面（实现与验证完成，待提交）
 
 **Files:**
 - Create: `web/src/modules/itinerary-collaboration/collaborationHttp.js`
@@ -302,7 +302,7 @@ Expected: PASS；新 HTTP IT 被 runner 发现，Docker 容器测试后自动清
 - Consumes: Task 5 HTTP 合约、行程快照 ownerMemberId 和当前会员 ID。
 - Produces: 负责人邀请/管理面板、成员接受/拒绝通知入口和以服务端投影为准的禁用状态。
 
-- [ ] **Step 1: 写失败的状态和组件测试。**
+- [x] **Step 1: 写失败的状态和组件测试。**
 
     it('does not enable write controls for a reader', async () => {
       mountPanel({ actorRole: 'READER', members: [reader] })
@@ -312,17 +312,17 @@ Expected: PASS；新 HTTP IT 被 runner 发现，Docker 容器测试后自动清
 
 还要验证邀请成功后显示等待接受，接受通知后重新请求成员投影与行程快照，网络重试复用同一 commandId，前端不把邀请渲染为已生效成员。
 
-- [ ] **Step 2: 运行前端测试确认失败。**
+- [x] **Step 2: 运行前端测试确认失败。**
 
 Run: `npm test -- --run src/modules/itinerary-collaboration src/modules/itinerary/ItineraryEditorPage.test.js`
 
 Expected: FAIL，新模块不存在。
 
-- [ ] **Step 3: 实现最小可访问界面。**
+- [x] **Step 3: 实现最小可访问界面。**
 
 `collaborationHttp.js` 只调用 Task 5 路径并规范化 CommonResp 错误；`collaborationState.js` 生成 UUID 并在同一命令失败重试时复用它。面板的负责人判断只决定视觉可见性，服务端仍是唯一授权点。通知列表只显示当前会员投影，接受/拒绝后发出 changed 事件，由页面重新读取快照。
 
-- [ ] **Step 4: 运行相关测试和生产构建。**
+- [x] **Step 4: 运行相关测试和生产构建。**
 
 Run: `npm test -- --run src/modules/itinerary-collaboration src/modules/itinerary/ItineraryEditorPage.test.js; npm run build`
 
@@ -333,7 +333,7 @@ Expected: PASS；只读成员无编辑入口，构建无错误。
     git add web/src/modules/itinerary-collaboration web/src/modules/itinerary/ItineraryEditor.vue web/src/modules/itinerary/ItineraryEditorPage.test.js web/src/modules/itinerary/itinerary.css
     git commit -m "feat: add itinerary collaboration panel"
 
-### Task 7: 收敛数据文档、迁移契约和完整质量门禁
+### Task 7: 收敛数据文档、迁移契约和完整质量门禁（实现与验证完成，待提交）
 
 **Files:**
 - Create: `docs/data/itinerary-collaboration.md`
@@ -347,7 +347,7 @@ Expected: PASS；只读成员无编辑入口，构建无错误。
 - Consumes: Tasks 1–6 的正式表、端口、端点与架构规则。
 - Produces: 可检索的数据事实源、CI 发现的新迁移与防回流安全扫描契约。
 
-- [ ] **Step 1: 写失败的文档/扫描契约。**
+- [x] **Step 1: 写失败的文档/扫描契约。**
 
     self.assertIn('itinerary_collaboration_member', documented_tables)
     self.assertIn('20260912_itinerary_collaboration.sql', migration_links)
@@ -356,17 +356,17 @@ Expected: PASS；只读成员无编辑入口，构建无错误。
 
 安全扫描回归必须证明迁移中的 itinerary_collaboration_expected_columns、indexes、foreign_keys、checks 结构临时表不会被误判为种子数据，而真实 INSERT INTO itinerary_collaboration_member 数据行仍被拒绝。
 
-- [ ] **Step 2: 确认契约测试失败。**
+- [x] **Step 2: 确认契约测试失败。**
 
 Run: `python -m unittest tests.scripts.test_itinerary_ci_contract tests.scripts.security.test_scan_repository -v`
 
 Expected: FAIL，协作数据文档与迁移发现尚未接入。
 
-- [ ] **Step 3: 写数据事实源和最小扫描兼容层。**
+- [x] **Step 3: 写数据事实源和最小扫描兼容层。**
 
 `docs/data/itinerary-collaboration.md` 说明四张协作表的拥有模块、负责人唯一事实源、关系状态、事务/重放语义、站内通知边界、迁移 dry-run/apply/回滚方法与测试清理方式。`docs/data/itinerary.md` 只新增表名和指向协作文档的链接，不复制字段枚举。扫描器白名单精确到这一个迁移及其 itinerary_collaboration_expected_ 临时结构名，不能放宽真实 INSERT 检测。
 
-- [ ] **Step 4: 运行完整验证。**
+- [x] **Step 4: 运行完整验证。**
 
 Run: `python -m unittest discover -s tests -t . -v; mvn --batch-mode --no-transfer-progress clean test; npm test; npm run build; python -m scripts.run_backend_integration --containers; python scripts/security/scan_repository.py .; git diff --check`
 

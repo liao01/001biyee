@@ -29,4 +29,13 @@ public final class CollaborationRows {
             Long resultItineraryVersion
     ) {
     }
+
+    public record NotificationRow(
+            long id,
+            long itineraryId,
+            String notificationType,
+            Instant createdAt,
+            Instant readAt
+    ) {
+    }
 }

@@ -16,10 +16,17 @@ public interface CollaborationRepository {
 
     Optional<MemberRecord> findMember(long itineraryId, long memberId);
 
+    Optional<MemberRecord> findMemberById(long id);
+
     /** 在调用方事务内锁定唯一的非负责人协作关系。 */
     Optional<MemberRecord> lockMember(long itineraryId, long memberId);
 
+    Optional<MemberRecord> lockMemberById(long id);
+
     List<MemberRecord> findMembers(long itineraryId);
+
+    /** 只用于当前受邀会员读取其尚未回应的邀请；不授予行程读取权限。 */
+    List<MemberRecord> findPendingInvitations(long memberId);
 
     int updateMember(
             long id,
@@ -40,6 +47,15 @@ public interface CollaborationRepository {
     void appendChange(NewChange change);
 
     void insertNotification(NewNotification notification);
+
+    List<NotificationRecord> findNotifications(
+            long recipientMemberId,
+            Instant cursorCreatedAt,
+            Long cursorId,
+            int limit
+    );
+
+    int markNotificationRead(long notificationId, long recipientMemberId, Instant now);
 
     record MemberRecord(
             long id,
@@ -108,6 +124,15 @@ public interface CollaborationRepository {
             long changeId,
             NotificationType notificationType,
             Instant now
+    ) {
+    }
+
+    record NotificationRecord(
+            long id,
+            long itineraryId,
+            NotificationType notificationType,
+            Instant createdAt,
+            Instant readAt
     ) {
     }
 }

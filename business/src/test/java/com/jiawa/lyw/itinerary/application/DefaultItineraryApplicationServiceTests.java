@@ -119,6 +119,22 @@ class DefaultItineraryApplicationServiceTests {
         assertEquals(ItineraryError.ITINERARY_NOT_FOUND, exception.error());
     }
 
+    @Test
+    void readableOwnershipContextUsesTheSingleItineraryAccessPolicy() {
+        ItineraryRepository repository = mock(ItineraryRepository.class);
+        ItineraryAccessPolicy accessPolicy = mock(ItineraryAccessPolicy.class);
+        when(repository.findSnapshot(701L)).thenReturn(Optional.of(snapshot(3L)));
+        ItineraryOwnershipApplicationService ownership = new DefaultItineraryApplicationService(
+                repository, accessPolicy, new AtomicLong(900L)::incrementAndGet,
+                new ItineraryCommandHasher(), fixedClock()
+        );
+
+        var context = ownership.requireReadable(88L, 701L);
+
+        assertEquals(42L, context.ownerMemberId());
+        verify(accessPolicy).assertCanRead(88L, 701L, 42L);
+    }
+
     private ItineraryArrangementApplicationService service(ItineraryRepository repository) {
         return new DefaultItineraryApplicationService(
                 repository, new OwnerOnlyItineraryAccessPolicy(), new AtomicLong(900L)::incrementAndGet,

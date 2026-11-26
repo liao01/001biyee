@@ -85,6 +85,7 @@ class CollaborationRepositoryIT {
         ));
 
         assertEquals(MemberState.INVITED, repository.lockMember(100L, 88L).orElseThrow().state());
+        assertEquals(1001L, repository.findPendingInvitations(88L).get(0).id());
 
         UUID commandId = UUID.fromString("00000000-0000-0000-0000-000000000211");
         CollaborationRepository.NewCommand command = new CollaborationRepository.NewCommand(

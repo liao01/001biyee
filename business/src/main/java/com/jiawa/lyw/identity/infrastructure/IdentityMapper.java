@@ -6,12 +6,15 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.Instant;
+import java.util.List;
 
 @Mapper
 public interface IdentityMapper {
     MemberProfile findActiveProfile(@Param("memberId") long memberId);
 
     MemberProfile findVerifiedProfileByEmail(@Param("email") String email);
+
+    List<MemberProfile> findProfilesByIds(@Param("memberIds") List<Long> memberIds);
 
     MemberAccount findAccountByEmailForUpdate(@Param("email") String email);
 

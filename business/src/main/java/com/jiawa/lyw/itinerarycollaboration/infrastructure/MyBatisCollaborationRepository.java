@@ -3,6 +3,7 @@ package com.jiawa.lyw.itinerarycollaboration.infrastructure;
 import com.jiawa.lyw.itinerarycollaboration.application.CollaborationRepository;
 import com.jiawa.lyw.itinerarycollaboration.domain.CollaborationModels.MemberRole;
 import com.jiawa.lyw.itinerarycollaboration.domain.CollaborationModels.MemberState;
+import com.jiawa.lyw.itinerarycollaboration.domain.CollaborationModels.NotificationType;
 
 import java.time.Instant;
 import java.util.List;
@@ -27,13 +28,28 @@ public final class MyBatisCollaborationRepository implements CollaborationReposi
     }
 
     @Override
+    public Optional<MemberRecord> findMemberById(long id) {
+        return Optional.ofNullable(mapper.findMemberById(id)).map(this::toMemberRecord);
+    }
+
+    @Override
     public Optional<MemberRecord> lockMember(long itineraryId, long memberId) {
         return Optional.ofNullable(mapper.lockMember(itineraryId, memberId)).map(this::toMemberRecord);
     }
 
     @Override
+    public Optional<MemberRecord> lockMemberById(long id) {
+        return Optional.ofNullable(mapper.lockMemberById(id)).map(this::toMemberRecord);
+    }
+
+    @Override
     public List<MemberRecord> findMembers(long itineraryId) {
         return mapper.findMembers(itineraryId).stream().map(this::toMemberRecord).toList();
+    }
+
+    @Override
+    public List<MemberRecord> findPendingInvitations(long memberId) {
+        return mapper.findPendingInvitations(memberId).stream().map(this::toMemberRecord).toList();
     }
 
     @Override
@@ -76,6 +92,27 @@ public final class MyBatisCollaborationRepository implements CollaborationReposi
     @Override
     public void insertNotification(NewNotification notification) {
         mapper.insertNotification(notification);
+    }
+
+    @Override
+    public List<NotificationRecord> findNotifications(
+            long recipientMemberId,
+            Instant cursorCreatedAt,
+            Long cursorId,
+            int limit
+    ) {
+        return mapper.findNotifications(recipientMemberId, cursorCreatedAt, cursorId, limit).stream()
+                .map(notification -> new NotificationRecord(
+                        notification.id(), notification.itineraryId(),
+                        NotificationType.valueOf(notification.notificationType()), notification.createdAt(),
+                        notification.readAt()
+                ))
+                .toList();
+    }
+
+    @Override
+    public int markNotificationRead(long notificationId, long recipientMemberId, Instant now) {
+        return mapper.markNotificationRead(notificationId, recipientMemberId, now);
     }
 
     private MemberRecord toMemberRecord(CollaborationRows.MemberRow row) {

@@ -31,6 +31,14 @@
             :disabled="mutationsDisabled"
             @click="toggleBookingReference"
           >{{ bookingReferenceOpen ? '收起预订参考' : '预订参考' }}</button>
+          <button
+            class="travel-secondary-button itinerary-collaboration-toggle"
+            type="button"
+            :aria-label="collaborationOpen ? '关闭行程协作' : '打开行程协作'"
+            :aria-expanded="collaborationOpen"
+            aria-controls="itinerary-collaboration-workspace"
+            @click="toggleCollaboration"
+          >{{ collaborationOpen ? '收起协作' : '行程协作' }}</button>
           <span :class="['itinerary-status', `itinerary-status--${editor.state.snapshot.status.toLowerCase()}`]">{{ statusLabel(editor.state.snapshot.status) }}</span>
           <span role="status" aria-live="polite" aria-atomic="true">{{ saveLabel }}</span>
         </div>
@@ -45,7 +53,7 @@
         <button v-else class="travel-secondary-button" type="button" aria-label="重试保存" @click="retry">重试</button>
       </div>
 
-      <section :class="['itinerary-editor-layout', { 'has-planning': planningOpen, 'has-booking-reference': bookingReferenceOpen }]">
+      <section :class="['itinerary-editor-layout', { 'has-planning': planningOpen, 'has-booking-reference': bookingReferenceOpen, 'has-collaboration': collaborationOpen }]">
         <ItineraryPlanningPanel
           v-if="planningOpen"
           id="itinerary-planning-workspace"
@@ -64,6 +72,16 @@
           @busy-change="bookingReferenceBusy = $event"
           @confirmed="reloadProjection"
           @close="bookingReferenceOpen = false"
+        />
+        <ItineraryCollaborationPanel
+          id="itinerary-collaboration-workspace"
+          :open="collaborationOpen"
+          :itinerary-id="editor.state.snapshot.id"
+          :itinerary-version="editor.state.snapshot.version"
+          :viewer-member-id="currentMemberId"
+          @access-change="collaborationAccess = $event"
+          @changed="reloadProjection"
+          @close="collaborationOpen = false"
         />
         <aside class="itinerary-editor-sidebar">
           <form class="travel-panel itinerary-compact-form" aria-label="基本信息" @submit.prevent="saveOverview">
@@ -198,6 +216,8 @@ import { itineraryMapHttp, itineraryMapHttpKey } from '../itinerary-map/itinerar
 import ItineraryPlanningPanel from '../itinerary-planning/ItineraryPlanningPanel.vue'
 import BookingReferencePanel from '../itinerary-booking-reference/BookingReferencePanel.vue'
 import { bookingReferenceHttp, bookingReferenceHttpKey } from '../itinerary-booking-reference/bookingReferenceHttp.js'
+import ItineraryCollaborationPanel from '../itinerary-collaboration/ItineraryCollaborationPanel.vue'
+import store from '../../store/index.js'
 import './itinerary.css'
 
 const api = inject(itineraryHttpKey, itineraryHttp)
@@ -215,6 +235,8 @@ const planningOpen = ref(false)
 const planningBusy = ref(false)
 const bookingReferenceOpen = ref(false)
 const bookingReferenceBusy = ref(false)
+const collaborationOpen = ref(false)
+const collaborationAccess = ref({ known: false, canEdit: false, isOwner: false })
 const placePickerItem = ref(null)
 const placeSaving = ref(false)
 const dayMapOpen = reactive({})
@@ -225,7 +247,9 @@ const itemForm = reactive(blankItem())
 const labels = { DRAFT: '草稿', PLANNED: '已计划', IN_PROGRESS: '进行中', COMPLETED: '已完成', CANCELLED: '已取消', ARCHIVED: '已归档' }
 const statusLabel = (status) => labels[status] || status
 const totalItems = computed(() => editor.value?.state.snapshot.days.reduce((sum, day) => sum + day.items.length, 0) || 0)
-const mutationsDisabled = computed(() => planningBusy.value || bookingReferenceBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
+const currentMemberId = computed(() => String(store.state.member?.id || ''))
+const collaborationReadOnly = computed(() => collaborationAccess.value.known && !collaborationAccess.value.canEdit)
+const mutationsDisabled = computed(() => collaborationReadOnly.value || planningBusy.value || bookingReferenceBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
 const saveLabel = computed(() => refreshing.value ? '正在同步…' : ({ idle: '尚无更改', saving: '保存中…', saved: '已保存', error: '保存失败', conflict: '存在版本冲突' }[editor.value?.state.status] || ''))
 const operationErrorTitle = computed(() => {
   if (editor.value?.state.status === 'conflict') return '行程已在其他位置更新'
@@ -265,6 +289,13 @@ const toggleBookingReference = () => {
   if (mutationsDisabled.value) return
   bookingReferenceOpen.value = !bookingReferenceOpen.value
   if (bookingReferenceOpen.value) planningOpen.value = false
+}
+const toggleCollaboration = () => {
+  collaborationOpen.value = !collaborationOpen.value
+  if (collaborationOpen.value) {
+    planningOpen.value = false
+    bookingReferenceOpen.value = false
+  }
 }
 const run = async (operation) => {
   operationError.value = null

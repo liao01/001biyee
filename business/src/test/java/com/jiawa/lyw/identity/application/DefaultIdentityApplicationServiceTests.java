@@ -35,6 +35,21 @@ class DefaultIdentityApplicationServiceTests {
         verifyNoInteractions(mapper);
     }
 
+    @Test
+    void resolvesOnlyRequestedMemberIdsAndDisplayNamesForAnAuthorizedProjection() {
+        IdentityMapper mapper = mock(IdentityMapper.class);
+        when(mapper.findProfilesByIds(java.util.List.of(42L, 88L))).thenReturn(java.util.List.of(
+                new MemberProfile(42L, "负责人"), new MemberProfile(88L, "旅伴")
+        ));
+
+        assertEquals(java.util.List.of(
+                        new MemberDirectoryApplicationService.MemberEntry(42L, "负责人"),
+                        new MemberDirectoryApplicationService.MemberEntry(88L, "旅伴")
+                ),
+                service(mapper).findByIds(java.util.Arrays.asList(42L, null, 88L, 42L)));
+        verify(mapper).findProfilesByIds(java.util.List.of(42L, 88L));
+    }
+
     private static MemberDirectoryApplicationService service(IdentityMapper mapper) {
         return new DefaultIdentityApplicationService(mapper, null, null, null, null, null, null);
     }

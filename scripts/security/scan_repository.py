@@ -136,6 +136,11 @@ BOOKING_REFERENCE_SCHEMA_EXPECTATION_INSERT_PATTERN = re.compile(
     r"(?:columns|indexes|foreign_keys|checks)`?\b"
 )
 BOOKING_REFERENCE_MIGRATION_PATH = "sql/migrations/20260912_itinerary_booking_reference.sql"
+COLLABORATION_SCHEMA_EXPECTATION_INSERT_PATTERN = re.compile(
+    r"(?i)^\s*INSERT\s+INTO\s+`?itinerary_collaboration_expected_"
+    r"(?:tables|columns|indexes|foreign_keys|checks)`?\b"
+)
+COLLABORATION_MIGRATION_PATH = "sql/migrations/20260912_itinerary_collaboration.sql"
 
 EXCLUDED_PARTS = {
     ".git",
@@ -220,6 +225,13 @@ def _is_booking_reference_schema_expectation_insert(path: Path | PurePosixPath, 
     )
 
 
+def _is_collaboration_schema_expectation_insert(path: Path | PurePosixPath, line: str) -> bool:
+    return (
+        path.as_posix() == COLLABORATION_MIGRATION_PATH
+        and COLLABORATION_SCHEMA_EXPECTATION_INSERT_PATTERN.search(line) is not None
+    )
+
+
 def scan_text(
     path: Path | PurePosixPath,
     text: str,
@@ -289,6 +301,11 @@ def scan_text(
             if (
                 rule.rule_id == "sql-data-row"
                 and _is_booking_reference_schema_expectation_insert(path, line)
+            ):
+                continue
+            if (
+                rule.rule_id == "sql-data-row"
+                and _is_collaboration_schema_expectation_insert(path, line)
             ):
                 continue
             if (

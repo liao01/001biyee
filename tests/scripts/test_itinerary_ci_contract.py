@@ -6,6 +6,7 @@ import unittest
 
 from tests.scripts.migration_specs import (
     ITINERARY_BOOKING_REFERENCE_MIGRATION,
+    ITINERARY_COLLABORATION_MIGRATION,
     ITINERARY_DAILY_MAP_MIGRATION,
 )
 from tests.scripts.mysql_migration_harness import temporary_schema
@@ -50,6 +51,7 @@ class ItineraryCiContractTests(unittest.TestCase):
                 "sql/migrations/20260901_itinerary_core.sql",
                 "sql/migrations/20260905_itinerary_daily_map.sql",
                 "sql/migrations/20260912_itinerary_booking_reference.sql",
+                "sql/migrations/20260912_itinerary_collaboration.sql",
             },
             set(migration_links),
         )
@@ -142,6 +144,12 @@ class ItineraryCiContractTests(unittest.TestCase):
             "ItineraryBookingReferenceMigrationTests.test_apply_converges_and_is_repeatable",
             discovered,
         )
+        self.assertIn(
+            "tests.scripts.test_itinerary_collaboration_migration."
+            "ItineraryCollaborationMigrationTests."
+            "test_apply_converges_without_copying_the_owner_into_collaboration",
+            discovered,
+        )
 
     def test_booking_reference_has_a_single_data_and_boundary_contract(self):
         document = (ROOT / "docs/data/itinerary-booking-reference.md").read_text(encoding="utf-8")
@@ -178,6 +186,42 @@ class ItineraryCiContractTests(unittest.TestCase):
         self.assertIn("app.booking-reference.provider-base-url", production_config)
         self.assertTrue((ROOT / "web/src/modules/itinerary-booking-reference/BookingReferencePanel.vue").is_file())
 
+    def test_collaboration_has_a_single_data_and_boundary_contract(self):
+        collaboration_document_path = ROOT / "docs/data/itinerary-collaboration.md"
+        itinerary_document = (ROOT / "docs/data/itinerary.md").read_text(encoding="utf-8")
+        integration_runner = (ROOT / "scripts/run_backend_integration.py").read_text(encoding="utf-8")
+
+        self.assertTrue(collaboration_document_path.is_file())
+        collaboration_document = collaboration_document_path.read_text(encoding="utf-8")
+        documented_tables = {
+            match.group(1)
+            for match in re.finditer(
+                r"^\| `([a-z_]+)` \|", collaboration_document, re.MULTILINE
+            )
+        }
+        self.assertEqual(
+            {
+                "itinerary_collaboration_member",
+                "itinerary_member_change",
+                "itinerary_collaboration_command",
+                "itinerary_collaboration_notification",
+            },
+            documented_tables,
+        )
+        for phrase in (
+            "20260912_itinerary_collaboration.sql",
+            "ItineraryCollaborationApplicationService",
+            "ItineraryCollaborationHttpIT",
+            "READ_COMMITTED",
+            "owner_member_id",
+            "IT-TEST-#21-",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, collaboration_document)
+        self.assertIn("itinerary-collaboration.md", itinerary_document)
+        self.assertIn("20260912_itinerary_collaboration.sql", itinerary_document)
+        self.assertIn("ItineraryCollaborationHttpIT", integration_runner)
+
     def test_empty_database_baseline_excludes_provider_raw_columns(self):
         with temporary_schema(ITINERARY_DAILY_MAP_MIGRATION) as (mysql, schema):
             mysql.execute(
@@ -210,6 +254,22 @@ class ItineraryCiContractTests(unittest.TestCase):
             )
 
             self.assertEqual("0", core_supplier_column_count)
+
+    def test_empty_database_baseline_keeps_collaboration_owner_out_of_member_table(self):
+        with temporary_schema(ITINERARY_COLLABORATION_MIGRATION) as (mysql, schema):
+            mysql.execute(
+                (ROOT / "sql" / "travel_share.sql").read_text(encoding="utf-8"),
+                database=schema,
+            )
+            owner_column_count = mysql.scalar(
+                schema,
+                "SELECT COUNT(*) FROM information_schema.columns "
+                "WHERE table_schema = DATABASE() "
+                "AND table_name = 'itinerary_collaboration_member' "
+                "AND column_name = 'owner_member_id';",
+            )
+
+            self.assertEqual("0", owner_column_count)
 
 
 if __name__ == "__main__":

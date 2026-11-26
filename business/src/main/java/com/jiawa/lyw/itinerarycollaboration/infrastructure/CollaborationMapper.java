@@ -18,12 +18,18 @@ public interface CollaborationMapper {
             @Param("memberId") long memberId
     );
 
+    CollaborationRows.MemberRow findMemberById(@Param("id") long id);
+
     CollaborationRows.MemberRow lockMember(
             @Param("itineraryId") long itineraryId,
             @Param("memberId") long memberId
     );
 
+    CollaborationRows.MemberRow lockMemberById(@Param("id") long id);
+
     List<CollaborationRows.MemberRow> findMembers(@Param("itineraryId") long itineraryId);
+
+    List<CollaborationRows.MemberRow> findPendingInvitations(@Param("memberId") long memberId);
 
     int updateMember(
             @Param("id") long id,
@@ -59,4 +65,17 @@ public interface CollaborationMapper {
     void insertChange(CollaborationRepository.NewChange change);
 
     void insertNotification(CollaborationRepository.NewNotification notification);
+
+    List<CollaborationRows.NotificationRow> findNotifications(
+            @Param("recipientMemberId") long recipientMemberId,
+            @Param("cursorCreatedAt") Instant cursorCreatedAt,
+            @Param("cursorId") Long cursorId,
+            @Param("limit") int limit
+    );
+
+    int markNotificationRead(
+            @Param("notificationId") long notificationId,
+            @Param("recipientMemberId") long recipientMemberId,
+            @Param("now") Instant now
+    );
 }

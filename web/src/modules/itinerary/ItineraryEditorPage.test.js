@@ -7,6 +7,8 @@ import { itineraryHttpKey } from './itineraryHttp.js'
 import { itineraryPlanningHttpKey } from '../itinerary-planning/itineraryPlanningHttp.js'
 import { itineraryMapHttpKey } from '../itinerary-map/itineraryMapHttp.js'
 import { bookingReferenceHttpKey } from '../itinerary-booking-reference/bookingReferenceHttp.js'
+import { itineraryCollaborationHttpKey } from '../itinerary-collaboration/itineraryCollaborationHttp.js'
+import store from '../../store/index.js'
 
 const deferred = () => {
   let resolve
@@ -25,7 +27,7 @@ const detail = () => ({
   ] }, { id: '31', date: '2026-09-02', items: [] }],
 })
 
-const mountEditor = async (api, planningApi = null, mapApi = null, bookingReferenceApi = null) => {
+const mountEditor = async (api, planningApi = null, mapApi = null, bookingReferenceApi = null, collaborationApi = null) => {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/itineraries/:itineraryId', component: ItineraryEditor },
     { path: '/itineraries', component: { template: '<div />' } },
@@ -39,6 +41,7 @@ const mountEditor = async (api, planningApi = null, mapApi = null, bookingRefere
       ...(planningApi ? { [itineraryPlanningHttpKey]: planningApi } : {}),
       ...(mapApi ? { [itineraryMapHttpKey]: mapApi } : {}),
       ...(bookingReferenceApi ? { [bookingReferenceHttpKey]: bookingReferenceApi } : {}),
+      ...(collaborationApi ? { [itineraryCollaborationHttpKey]: collaborationApi } : {}),
     } },
   })
   await flushPromises()
@@ -255,5 +258,25 @@ describe('行程编辑器页面', () => {
     expect(wrapper.get('[aria-label="每日路线文字说明"]').text()).toContain('1. 西湖散步')
     expect(wrapper.get('button[aria-label="收起第 1 天地图"]').attributes('aria-expanded')).toBe('true')
     delete window.__LYW_RUNTIME_CONFIG__
+  })
+
+  it('服务器投影确认当前成员为只读者后，禁用所有行程写入口', async () => {
+    store.commit('setMember', { id: '3', name: '只读旅伴' })
+    const api = { get: vi.fn().mockResolvedValue(detail()) }
+    const collaborationApi = {
+      listMembers: vi.fn().mockResolvedValue([
+        { memberId: '1', displayName: '负责人', owner: true, state: 'ACTIVE', role: null },
+        { memberId: '3', displayName: '只读旅伴', owner: false, state: 'ACTIVE', role: 'READER' },
+      ]),
+      listPendingInvitations: vi.fn().mockResolvedValue([]),
+      listNotifications: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    }
+    const wrapper = await mountEditor(api, null, null, null, collaborationApi)
+
+    expect(wrapper.get('form[aria-label="基本信息"] button[type="submit"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.itinerary-day__header button').attributes('disabled')).toBeDefined()
+    await wrapper.get('button[aria-label="打开行程协作"]').trigger('click')
+    expect(wrapper.text()).toContain('你拥有只读权限')
+    store.commit('clearMember')
   })
 })
