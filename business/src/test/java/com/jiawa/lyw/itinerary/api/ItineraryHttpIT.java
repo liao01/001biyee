@@ -2,6 +2,10 @@ package com.jiawa.lyw.itinerary.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jiawa.lyw.config.SpringMvcConfig;
+import com.jiawa.lyw.interceptor.AdminLoginInterceptor;
+import com.jiawa.lyw.interceptor.LogInterceptor;
+import com.jiawa.lyw.interceptor.WebLoginInterceptor;
 import com.jiawa.lyw.identity.api.IdentityController;
 import com.jiawa.lyw.identity.api.IdentityExceptionHandler;
 import com.jiawa.lyw.identity.infrastructure.IdentityConfiguration;
@@ -41,6 +45,7 @@ import javax.sql.DataSource;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.math.BigDecimal;
@@ -150,6 +155,130 @@ class ItineraryHttpIT {
         performJson(get("/web/itineraries/{id}", "999999999"), otherAccess, null)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.content.errorCode").value("ITINERARY_NOT_FOUND"));
+    }
+
+    @Test
+    void onlyOwnerPublishesTheReviewedPlanWithoutPrivateDataAndCanWithdrawIt() throws Exception {
+        String owner = login("owner@example.com");
+        String other = login("other@example.com");
+        String itineraryId = create(owner, UUID.randomUUID().toString());
+        String dayId = getSnapshot(owner, itineraryId).path("content").path("days").get(0).path("id").asText();
+        JsonNode item = performJson(post("/web/itineraries/{id}/items", itineraryId), owner, """
+                {"commandId":"%s","expectedVersion":1,"payload":{"dayId":"%s","title":"IT-TEST-#24-私人标题",
+                 "placeName":"IT-TEST-#24-私人地点","notes":"IT-TEST-#24-私人备注","estimatedCost":459.17,
+                 "startTime":"09:00","endTime":"10:00"}}
+                """.formatted(UUID.randomUUID(), dayId)).andExpect(status().isOk()).andReturnJson()
+                .path("content");
+        places.putPlace(42, Long.parseLong(itineraryId), item.path("itemId").asLong(),
+                new ItineraryCommands.CommandEnvelope<>(UUID.randomUUID(), 2, new ItineraryCommands.PutItemPlace(
+                        ItineraryModels.PlaceSource.AMAP, "IT-TEST-#24-provider", "IT-TEST-#24-定位",
+                        "IT-TEST-#24-私人地址", "110101", new BigDecimal("116.3970260"),
+                        new BigDecimal("39.9180580"), "GCJ02")));
+
+        String command = """
+                {"commandId":"%s","expectedVersion":3,"payload":{"published":true,"labels":{
+                 "title":"IT-TEST-#24-公开标题","destinationNames":["杭州城区"],"itemTitles":["杭州徒步"]}}}
+                """.formatted(UUID.randomUUID());
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), other, command)
+                .andExpect(status().isNotFound());
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, command)
+                .andExpect(status().isOk());
+        String publicId = performJson(get("/web/itineraries/{id}/publication", itineraryId), owner, null)
+                .andExpect(status().isOk()).andReturnJson().path("content").path("publicId").asText();
+        var projection = mvc.perform(get("/web/public-itineraries/{id}", publicId))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.content.plan.title").value("IT-TEST-#24-公开标题"))
+                .andExpect(jsonPath("$.content.plan.startDate").value("2026-09-01"))
+                .andExpect(jsonPath("$.content.plan.destinations[0].name").value("杭州城区"))
+                .andExpect(jsonPath("$.content.plan.days[0].items[0].title").value("杭州徒步"))
+                .andExpect(jsonPath("$.content.plan.days[0].items[0].startTime").value("09:00:00"))
+                .andReturn().getResponse().getContentAsString();
+        for (String secret : Set.of("IT-TEST-#24-私人", "IT-TEST-#24-定位", "owner@example.com", "ownerMemberId",
+                "memberId", "notes", "estimatedCost", "459.17", "39.918058", "116.397026", "sourcePlaceId",
+                "placeReference", "placeName", "IT-TEST-#24-provider", "itineraryId")) {
+            org.junit.jupiter.api.Assertions.assertFalse(projection.contains(secret), secret);
+        }
+        performJson(get("/web/itineraries/{id}", itineraryId), other, null).andExpect(status().isNotFound());
+
+        String withdraw = """
+                {"commandId":"%s","expectedVersion":3,"payload":{"published":false}}
+                """.formatted(UUID.randomUUID());
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), other, withdraw)
+                .andExpect(status().isNotFound());
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, withdraw)
+                .andExpect(status().isOk());
+        mvc.perform(get("/web/public-itineraries/{id}", publicId)).andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"));
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, command)
+                .andExpect(status().isOk());
+        mvc.perform(get("/web/public-itineraries/{id}", publicId)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void memberCopiesOneIndependentDraftFromThePublishedSnapshotAndRetainsItAfterWithdrawal() throws Exception {
+        String owner = login("owner@example.com");
+        String visitor = login("other@example.com");
+        String sourceId = create(owner, UUID.randomUUID().toString());
+        String dayId = getSnapshot(owner, sourceId).path("content").path("days").get(0).path("id").asText();
+        String sourceItem = performJson(post("/web/itineraries/{id}/items", sourceId), owner, """
+                {"commandId":"%s","expectedVersion":1,"payload":{"dayId":"%s","title":"IT-TEST-#24-私人标题",
+                 "placeName":"IT-TEST-#24-私人地点","notes":"IT-TEST-#24-私人备注","estimatedCost":459.17,
+                 "startTime":"09:00","endTime":"10:00"}}
+                """.formatted(UUID.randomUUID(), dayId)).andExpect(status().isOk()).andReturnJson()
+                .path("content").path("itemId").asText();
+        performJson(put("/web/itineraries/{id}/publication", sourceId), owner, """
+                {"commandId":"%s","expectedVersion":2,"payload":{"published":true,"labels":{
+                 "title":"IT-TEST-#24-公开标题","destinationNames":["杭州城区"],"itemTitles":["杭州徒步"]}}}
+                """.formatted(UUID.randomUUID())).andExpect(status().isOk());
+        String publicId = performJson(get("/web/itineraries/{id}/publication", sourceId), owner, null)
+                .andExpect(status().isOk()).andReturnJson().path("content").path("publicId").asText();
+
+        performJson(patch("/web/itineraries/{id}/items/{itemId}", sourceId, sourceItem), owner, """
+                {"commandId":"%s","expectedVersion":2,"payload":{"dayId":"%s","title":"IT-TEST-#24-改动后",
+                 "startTime":"11:00","endTime":"12:00"}}
+                """.formatted(UUID.randomUUID(), dayId)).andExpect(status().isOk());
+        String copy = """
+                {"commandId":"%s"}
+                """.formatted(UUID.randomUUID());
+        mvc.perform(post("/web/public-itineraries/{id}/copies", publicId).contentType("application/json").content(copy))
+                .andExpect(status().isUnauthorized());
+        String copyId = performJson(post("/web/public-itineraries/{id}/copies", publicId), visitor, copy)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.replayed").value(false))
+                .andExpect(jsonPath("$.content.version").value(1))
+                .andReturnJson().path("content").path("itineraryId").asText();
+        org.junit.jupiter.api.Assertions.assertNotEquals(sourceId, copyId);
+        var draft = performJson(get("/web/itineraries/{id}", copyId), visitor, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.title").value("IT-TEST-#24-公开标题"))
+                .andExpect(jsonPath("$.content.status").value("DRAFT"))
+                .andExpect(jsonPath("$.content.days[0].items[0].title").value("杭州徒步"))
+                .andExpect(jsonPath("$.content.days[0].items[0].notes").doesNotExist())
+                .andExpect(jsonPath("$.content.days[0].items[0].estimatedCost").doesNotExist())
+                .andExpect(jsonPath("$.content.days[0].items[0].placeName").doesNotExist())
+                .andReturnJson().path("content");
+        var copiedDay = draft.path("days").get(0);
+        org.junit.jupiter.api.Assertions.assertNotEquals(dayId, copiedDay.path("id").asText());
+        org.junit.jupiter.api.Assertions.assertNotEquals(sourceItem, copiedDay.path("items").get(0).path("id").asText());
+        assertEquals(LocalTime.of(9, 0), json.treeToValue(copiedDay.path("items").get(0).path("startTime"), LocalTime.class));
+        performJson(get("/web/itineraries/{id}", copyId), owner, null).andExpect(status().isNotFound());
+        performJson(patch("/web/itineraries/{id}", copyId), visitor, """
+                {"commandId":"%s","expectedVersion":1,"payload":{"title":"IT-TEST-#24-独立改动"}}
+                """.formatted(UUID.randomUUID())).andExpect(status().isOk());
+        performJson(get("/web/itineraries/{id}", sourceId), owner, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.title").value("IT-TEST-#17-杭州行程"));
+
+        performJson(put("/web/itineraries/{id}/publication", sourceId), owner, """
+                {"commandId":"%s","expectedVersion":3,"payload":{"published":false}}
+                """.formatted(UUID.randomUUID())).andExpect(status().isOk());
+        performJson(post("/web/public-itineraries/{id}/copies", publicId), visitor,
+                "{\"commandId\":\"" + UUID.randomUUID() + "\"}").andExpect(status().isNotFound());
+        performJson(post("/web/public-itineraries/{id}/copies", publicId), visitor, copy)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.replayed").value(true))
+                .andExpect(jsonPath("$.content.itineraryId").value(copyId));
+        performJson(get("/web/itineraries/{id}", copyId), visitor, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.title").value("IT-TEST-#24-独立改动"));
     }
 
     @Test
@@ -387,7 +516,9 @@ class ItineraryHttpIT {
     @EnableTransactionManagement
     @Import({
             IdentityConfiguration.class, IdentityController.class, IdentityExceptionHandler.class,
-            ItineraryConfiguration.class, ItineraryController.class, ItineraryExceptionHandler.class
+            ItineraryConfiguration.class, ItineraryController.class, ItineraryPublicationController.class,
+            ItineraryExceptionHandler.class,
+            SpringMvcConfig.class, WebLoginInterceptor.class, LogInterceptor.class, AdminLoginInterceptor.class
     })
     static class Config {
         @Bean

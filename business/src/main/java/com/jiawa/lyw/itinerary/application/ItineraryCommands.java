@@ -100,6 +100,25 @@ public final class ItineraryCommands {
         }
     }
 
+    public record PublicLabels(String title, List<String> destinationNames, List<String> itemTitles) {
+        public PublicLabels {
+            title = publicationLabel(title, 100);
+            if (destinationNames == null || itemTitles == null) {
+                throw invalidItinerary();
+            }
+            destinationNames = destinationNames.stream().map(label -> publicationLabel(label, 100)).toList();
+            itemTitles = itemTitles.stream().map(label -> publicationLabel(label, 120)).toList();
+        }
+    }
+
+    public record ChangePublication(Boolean published, PublicLabels labels) {
+        public ChangePublication {
+            if (published == null || published != (labels != null)) {
+                throw invalidItinerary();
+            }
+        }
+    }
+
     public record ReplaceDestinations(List<DestinationInput> destinations) {
         public ReplaceDestinations {
             destinations = copyDestinations(destinations);
@@ -386,6 +405,10 @@ public final class ItineraryCommands {
             throw new ItineraryException(error, message);
         }
         return normalized;
+    }
+
+    private static String publicationLabel(String value, int maxCodePoints) {
+        return requiredText(value, maxCodePoints, ItineraryError.INVALID_ITINERARY, "公开标题或名称无效");
     }
 
     private static String optionalText(

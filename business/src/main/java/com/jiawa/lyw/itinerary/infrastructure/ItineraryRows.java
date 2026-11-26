@@ -45,6 +45,9 @@ public final class ItineraryRows {
     public record DayRow(long id, LocalDate dayDate) {
     }
 
+    public record PublicationRow(String publicId, Instant publishedAt, String publicPlan) {
+    }
+
     public record ItemRow(
             long id,
             long itineraryDayId,

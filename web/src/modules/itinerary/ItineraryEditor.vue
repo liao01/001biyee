@@ -129,6 +129,12 @@
               >{{ statusLabel(status) }}</button>
             </div>
           </section>
+          <ItineraryPublicationPanel
+            v-if="collaborationAccess.isOwner"
+            :key="editor.state.snapshot.id"
+            :itinerary="editor.state.snapshot"
+            :disabled="mutationsDisabled"
+          />
         </aside>
 
         <section class="itinerary-days" aria-label="每日安排">
@@ -217,6 +223,7 @@ import ItineraryPlanningPanel from '../itinerary-planning/ItineraryPlanningPanel
 import BookingReferencePanel from '../itinerary-booking-reference/BookingReferencePanel.vue'
 import { bookingReferenceHttp, bookingReferenceHttpKey } from '../itinerary-booking-reference/bookingReferenceHttp.js'
 import ItineraryCollaborationPanel from '../itinerary-collaboration/ItineraryCollaborationPanel.vue'
+import ItineraryPublicationPanel from './ItineraryPublicationPanel.vue'
 import store from '../../store/index.js'
 import './itinerary.css'
 

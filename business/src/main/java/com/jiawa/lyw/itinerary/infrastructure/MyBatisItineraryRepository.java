@@ -1,7 +1,13 @@
 package com.jiawa.lyw.itinerary.infrastructure;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.jiawa.lyw.itinerary.application.ItineraryRepository;
 import com.jiawa.lyw.itinerary.application.ItineraryCommands;
+import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService.PublicPlan;
+import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService.PublicView;
 import com.jiawa.lyw.itinerary.domain.ItineraryModels;
 import com.jiawa.lyw.itinerary.domain.ItineraryStatus;
 
@@ -15,10 +21,47 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 public final class MyBatisItineraryRepository implements ItineraryRepository {
+    private static final JsonMapper PUBLIC_PLAN_JSON = JsonMapper.builder()
+            .findAndAddModules()
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
     private final ItineraryMapper mapper;
 
     public MyBatisItineraryRepository(ItineraryMapper mapper) {
         this.mapper = mapper;
+    }
+
+    @Override
+    public Optional<UUID> findPublicationId(long itineraryId) {
+        return Optional.ofNullable(mapper.findPublicationId(itineraryId)).map(UUID::fromString);
+    }
+
+    @Override
+    public Optional<PublicView> findPublication(UUID publicId, boolean forUpdate) {
+        return Optional.ofNullable(mapper.findPublication(publicId.toString(), forUpdate)).map(row -> {
+            try {
+                return new PublicView(UUID.fromString(row.publicId()), row.publishedAt(),
+                        PUBLIC_PLAN_JSON.readValue(row.publicPlan(), PublicPlan.class));
+            } catch (JsonProcessingException exception) {
+                throw new IllegalStateException("Published itinerary snapshot cannot be read");
+            }
+        });
+    }
+
+    @Override
+    public void savePublication(long itineraryId, PublicView publication) {
+        try {
+            mapper.insertPublication(itineraryId, publication.publicId().toString(), publication.publishedAt(),
+                    PUBLIC_PLAN_JSON.writeValueAsString(publication.plan()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Published itinerary snapshot cannot be written");
+        }
+    }
+
+    @Override
+    public void withdrawPublication(long itineraryId) {
+        mapper.withdrawPublication(itineraryId);
     }
 
     @Override

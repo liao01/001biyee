@@ -19,8 +19,8 @@ describe('行程 HTTP 适配器', () => {
     expect(calls).toEqual([{ method: 'patch', url: '/lyw/web/itineraries/42', data: command }])
     expect(result).toEqual({ itineraryId: '9007199254740991', itemId: '8' })
     expect(Object.keys(api).sort()).toEqual([
-      'addItem', 'create', 'deleteItem', 'get', 'list', 'reorderItems',
-      'replaceDestinations', 'transition', 'updateItem', 'updateOverview',
+      'addItem', 'copyPublic', 'create', 'deleteItem', 'get', 'getPublic', 'list',
+      'publicationStatus', 'reorderItems', 'replaceDestinations', 'setPublication', 'transition', 'updateItem', 'updateOverview',
     ])
   })
 
@@ -59,6 +59,10 @@ describe('行程 HTTP 适配器', () => {
     await api.deleteItem('1', '2', command)
     await api.reorderItems('1', '3', command)
     await api.transition('1', command)
+    await api.publicationStatus('1')
+    await api.setPublication('1', command)
+    await api.getPublic('public-id')
+    await api.copyPublic('public-id', 'cmd')
 
     expect(calls).toEqual([
       'get /lyw/web/itineraries', 'post /lyw/web/itineraries', 'get /lyw/web/itineraries/1',
@@ -66,6 +70,8 @@ describe('行程 HTTP 适配器', () => {
       'patch /lyw/web/itineraries/1/items/2', 'delete /lyw/web/itineraries/1/items/2',
       'put /lyw/web/itineraries/1/days/3/item-order',
       'post /lyw/web/itineraries/1/status-transitions',
+      'get /lyw/web/itineraries/1/publication', 'put /lyw/web/itineraries/1/publication',
+      'get /lyw/web/public-itineraries/public-id', 'post /lyw/web/public-itineraries/public-id/copies',
     ])
   })
 })
