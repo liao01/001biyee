@@ -134,6 +134,8 @@
             :key="editor.state.snapshot.id"
             :itinerary="editor.state.snapshot"
             :disabled="mutationsDisabled"
+            @busy="publicationBusy = $event"
+            @changed="reloadProjection"
           />
         </aside>
 
@@ -242,6 +244,7 @@ const planningOpen = ref(false)
 const planningBusy = ref(false)
 const bookingReferenceOpen = ref(false)
 const bookingReferenceBusy = ref(false)
+const publicationBusy = ref(false)
 const collaborationOpen = ref(false)
 const collaborationAccess = ref({ known: false, canEdit: false, isOwner: false })
 const placePickerItem = ref(null)
@@ -256,7 +259,7 @@ const statusLabel = (status) => labels[status] || status
 const totalItems = computed(() => editor.value?.state.snapshot.days.reduce((sum, day) => sum + day.items.length, 0) || 0)
 const currentMemberId = computed(() => String(store.state.member?.id || ''))
 const collaborationReadOnly = computed(() => collaborationAccess.value.known && !collaborationAccess.value.canEdit)
-const mutationsDisabled = computed(() => collaborationReadOnly.value || planningBusy.value || bookingReferenceBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
+const mutationsDisabled = computed(() => collaborationReadOnly.value || planningBusy.value || bookingReferenceBusy.value || publicationBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
 const saveLabel = computed(() => refreshing.value ? '正在同步…' : ({ idle: '尚无更改', saving: '保存中…', saved: '已保存', error: '保存失败', conflict: '存在版本冲突' }[editor.value?.state.status] || ''))
 const operationErrorTitle = computed(() => {
   if (editor.value?.state.status === 'conflict') return '行程已在其他位置更新'

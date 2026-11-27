@@ -65,7 +65,11 @@ BEGIN
 
     SELECT 1 + COUNT(*) - 2 * COALESCE(SUM(
         t.constraint_name = 'chk_itinerary_publication_plan_object' AND t.enforced = 'YES'
-        AND LOWER(REPLACE(c.check_clause, '`', '')) LIKE '%json_type(public_plan)%=%object%'
+        AND REGEXP_LIKE(
+            REPLACE(REPLACE(REPLACE(REPLACE(c.check_clause, '`', ''), '_utf8mb4', ''), '_latin1', ''), CHAR(92), ''),
+            "^[[:space:]]*[(]*[[:space:]]*[jJ][sS][oO][nN]_[tT][yY][pP][eE][[:space:]]*[(][[:space:]]*public_plan[[:space:]]*[)][[:space:]]*=[[:space:]]*'OBJECT'[[:space:]]*[)]*[[:space:]]*$",
+            'c'
+        )
     ), 0) INTO check_difference
       FROM information_schema.table_constraints t
       JOIN information_schema.check_constraints c

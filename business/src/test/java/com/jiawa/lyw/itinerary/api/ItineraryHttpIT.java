@@ -202,7 +202,7 @@ class ItineraryHttpIT {
         performJson(get("/web/itineraries/{id}", itineraryId), other, null).andExpect(status().isNotFound());
 
         String withdraw = """
-                {"commandId":"%s","expectedVersion":3,"payload":{"published":false}}
+                {"commandId":"%s","expectedVersion":4,"payload":{"published":false}}
                 """.formatted(UUID.randomUUID());
         performJson(put("/web/itineraries/{id}/publication", itineraryId), other, withdraw)
                 .andExpect(status().isNotFound());
@@ -213,6 +213,30 @@ class ItineraryHttpIT {
         performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, command)
                 .andExpect(status().isOk());
         mvc.perform(get("/web/public-itineraries/{id}", publicId)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aDelayedPublicationCommandCannotReopenAnItineraryAfterWithdrawal() throws Exception {
+        String owner = login("owner@example.com");
+        String itineraryId = create(owner, UUID.randomUUID().toString());
+        String publish = """
+                {"commandId":"%s","expectedVersion":%d,"payload":{"published":true,"labels":{
+                 "title":"IT-TEST-#24-公开标题","destinationNames":["杭州城区"],"itemTitles":[]}}}
+                """;
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, publish.formatted(UUID.randomUUID(), 1))
+                .andExpect(status().isOk());
+        long staleVersion = getSnapshot(owner, itineraryId).path("content").path("version").asLong();
+        String stalePublish = publish.formatted(UUID.randomUUID(), staleVersion);
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, """
+                {"commandId":"%s","expectedVersion":%d,"payload":{"published":false}}
+                """.formatted(UUID.randomUUID(), staleVersion)).andExpect(status().isOk());
+
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, stalePublish)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.content.errorCode").value("VERSION_CONFLICT"));
+        performJson(get("/web/itineraries/{id}/publication", itineraryId), owner, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.publicId").doesNotExist());
+        assertEquals(3, getSnapshot(owner, itineraryId).path("content").path("version").asLong());
     }
 
     @Test
@@ -235,7 +259,7 @@ class ItineraryHttpIT {
                 .andExpect(status().isOk()).andReturnJson().path("content").path("publicId").asText();
 
         performJson(patch("/web/itineraries/{id}/items/{itemId}", sourceId, sourceItem), owner, """
-                {"commandId":"%s","expectedVersion":2,"payload":{"dayId":"%s","title":"IT-TEST-#24-改动后",
+                {"commandId":"%s","expectedVersion":3,"payload":{"dayId":"%s","title":"IT-TEST-#24-改动后",
                  "startTime":"11:00","endTime":"12:00"}}
                 """.formatted(UUID.randomUUID(), dayId)).andExpect(status().isOk());
         String copy = """
@@ -270,7 +294,7 @@ class ItineraryHttpIT {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content.title").value("IT-TEST-#17-杭州行程"));
 
         performJson(put("/web/itineraries/{id}/publication", sourceId), owner, """
-                {"commandId":"%s","expectedVersion":3,"payload":{"published":false}}
+                {"commandId":"%s","expectedVersion":4,"payload":{"published":false}}
                 """.formatted(UUID.randomUUID())).andExpect(status().isOk());
         performJson(post("/web/public-itineraries/{id}/copies", publicId), visitor,
                 "{\"commandId\":\"" + UUID.randomUUID() + "\"}").andExpect(status().isNotFound());

@@ -17,7 +17,7 @@
 
 正式接口以 [ItineraryPublicationController.java](../../business/src/main/java/com/jiawa/lyw/itinerary/api/ItineraryPublicationController.java) 为准。
 
-- 只有当前行程负责人能读取管理状态与发起公开或撤回。服务端在事务内锁定原行程，校验负责人和所确认的行程版本。命令幂等结果仍由核心行程命令表保存，发布操作不改变行程生命周期和内容版本。
+- 只有当前行程负责人能读取管理状态与发起公开或撤回。服务端在事务内锁定原行程，校验负责人和所确认的行程版本，并递增行程版本，阻止旧的公开命令覆盖撤回决定。命令幂等结果由核心行程命令表保存；公开状态独立于行程生命周期。
 - 匿名用户可以凭公开 UUID 读取已发布快照。未发布、撤回与未知 UUID 读取统一返回未找到。关闭公开及再次发布都会使旧 URL 失效。HTTP 响应使用 `Cache-Control: no-store`。
 - 复制需要会员登录和命令 UUID。复制锁定当前公开快照，使撤回与复制按先后顺序生效。只用公开内容创建新草稿，为行程、目的地、日程日和安排生成独立 ID。原行程的后续编辑和撤回不影响已创建的草稿。相同成员以同一命令重试始终返回同一个草稿，即使公开页随后已撤回。
 - 发现与索引应通过 [ItineraryPublicationApplicationService](../../business/src/main/java/com/jiawa/lyw/itinerary/application/ItineraryPublicationApplicationService.java) 获取公开内容，并以当前公开快照存在性校验可见性。搜索索引或页面缓存只可作为派生投影。

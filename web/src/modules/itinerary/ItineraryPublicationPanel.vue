@@ -63,6 +63,7 @@ const props = defineProps({
   itinerary: { type: Object, required: true },
   disabled: { type: Boolean, default: false },
 })
+const emit = defineEmits(['busy', 'changed'])
 const api = inject(itineraryHttpKey, itineraryHttp)
 const publicId = ref(null)
 const loading = ref(false)
@@ -106,16 +107,19 @@ const save = async (published) => {
   const key = JSON.stringify({ expectedVersion, payload })
   if (pendingCommand?.key !== key) pendingCommand = { key, commandId: crypto.randomUUID() }
   busy.value = true
+  emit('busy', true)
   error.value = ''
   try {
     await api.setPublication(props.itinerary.id, { expectedVersion, payload, commandId: pendingCommand.commandId })
     pendingCommand = undefined
     review.value = null
+    emit('changed')
     await load()
   } catch (cause) {
     error.value = cause.status === 409 ? '行程已更新，请重新加载行程后再操作。' : '未能更新公开状态，请重试。'
   } finally {
     busy.value = false
+    emit('busy', false)
   }
 }
 

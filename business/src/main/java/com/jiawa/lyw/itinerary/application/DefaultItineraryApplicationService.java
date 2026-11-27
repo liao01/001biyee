@@ -93,7 +93,8 @@ public class DefaultItineraryApplicationService implements
             PublicPlan plan = buildPublicPlan(source, command.payload().labels());
             repository.savePublication(itineraryId, new PublicView(UUID.randomUUID(), clock.instant(), plan));
         }
-        complete(command.commandId(), itineraryId, null, source.version());
+        long nextVersion = bumpVersion(source, clock.instant());
+        complete(command.commandId(), itineraryId, null, nextVersion);
     }
 
     @Override

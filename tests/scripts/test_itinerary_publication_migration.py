@@ -50,3 +50,19 @@ class ItineraryPublicationMigrationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Unexpected itinerary publication schema"):
                 self.run_migration(mysql, schema, apply=True)
             self.assertEqual("24", mysql.scalar(schema, "SELECT stale_value FROM itinerary_publication;"))
+
+    def test_same_name_check_with_extra_logic_or_different_literal_is_rejected(self):
+        with temporary_schema(SPEC) as (mysql, schema):
+            self.install_core(mysql, schema)
+            self.run_migration(mysql, schema, apply=True)
+            for condition in ("JSON_TYPE(public_plan) = 'OBJECT' OR TRUE", "JSON_TYPE(public_plan) = 'OBJECT '"):
+                with self.subTest(condition=condition):
+                    mysql.execute(
+                        "ALTER TABLE itinerary_publication "
+                        "DROP CHECK chk_itinerary_publication_plan_object, "
+                        f"ADD CONSTRAINT chk_itinerary_publication_plan_object CHECK ({condition});",
+                        database=schema,
+                    )
+                    self.assertIn("check_difference_count\t2", self.run_migration(mysql, schema, apply=False))
+                    with self.assertRaisesRegex(RuntimeError, "Unexpected itinerary publication schema"):
+                        self.run_migration(mysql, schema, apply=True)
