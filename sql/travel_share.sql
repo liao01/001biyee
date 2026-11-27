@@ -405,6 +405,17 @@ CREATE TABLE `itinerary_item_place` (
   CONSTRAINT `chk_itinerary_item_place_coordinate_system` CHECK (`coordinate_system` = 'GCJ02')
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '行程安排项的正式地点引用';
 
+CREATE TABLE `itinerary_publication` (
+  `itinerary_id` bigint NOT NULL,
+  `public_id` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `published_at` datetime(3) NOT NULL,
+  `public_plan` json NOT NULL,
+  PRIMARY KEY (`itinerary_id`),
+  UNIQUE INDEX `uk_itinerary_publication_public_id` (`public_id`),
+  CONSTRAINT `fk_itinerary_publication_itinerary` FOREIGN KEY (`itinerary_id`) REFERENCES `itinerary` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `chk_itinerary_publication_plan_object` CHECK (JSON_TYPE(`public_plan`) = 'OBJECT')
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '负责人确认的行程公开快照';
+
 CREATE TABLE `itinerary_booking_reference` (
   `id` bigint NOT NULL,
   `itinerary_id` bigint NOT NULL,

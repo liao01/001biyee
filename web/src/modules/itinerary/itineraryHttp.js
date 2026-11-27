@@ -1,6 +1,7 @@
 import request from '../../utils/request.js'
 
 const ROOT = '/lyw/web/itineraries'
+const PUBLIC_ROOT = '/lyw/web/public-itineraries'
 
 export class ItineraryHttpError extends Error {
   constructor(message, { status, errorCode, cause } = {}) {
@@ -73,6 +74,10 @@ export const createItineraryHttp = (http = request) => {
     deleteItem: (itineraryId, itemId, command) => send('delete', `${ROOT}/${itineraryId}/items/${itemId}`, command),
     reorderItems: (itineraryId, dayId, command) => send('put', `${ROOT}/${itineraryId}/days/${dayId}/item-order`, command),
     transition: (itineraryId, command) => send('post', `${ROOT}/${itineraryId}/status-transitions`, command),
+    publicationStatus: (itineraryId) => send('get', `${ROOT}/${itineraryId}/publication`),
+    setPublication: (itineraryId, command) => send('put', `${ROOT}/${itineraryId}/publication`, command),
+    getPublic: (publicId) => send('get', `${PUBLIC_ROOT}/${encodeURIComponent(publicId)}`),
+    copyPublic: (publicId, commandId) => send('post', `${PUBLIC_ROOT}/${encodeURIComponent(publicId)}/copies`, { commandId }),
   }
 }
 

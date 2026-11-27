@@ -1,0 +1,54 @@
+package com.jiawa.lyw.itinerary.application;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.UUID;
+
+/** 公开读模型只包含已发布快照，禁止下游复用行程私有详情。 */
+public interface ItineraryPublicationApplicationService {
+    record PublicationStatus(UUID publicId) {
+    }
+
+    record PublicView(UUID publicId, @JsonFormat(shape = JsonFormat.Shape.STRING) Instant publishedAt, PublicPlan plan) {
+    }
+
+    record PublicPlan(
+            String title,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate startDate,
+            @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate endDate,
+            String timeZone, String baseCurrency,
+            List<PublicDestination> destinations, List<PublicDay> days
+    ) {
+        public PublicPlan {
+            destinations = List.copyOf(destinations);
+            days = List.copyOf(days);
+        }
+    }
+
+    record PublicDestination(String name, String countryCode, String timeZone) {
+    }
+
+    record PublicDay(@JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate date, List<PublicItem> items) {
+        public PublicDay {
+            items = List.copyOf(items);
+        }
+    }
+
+    record PublicItem(String title,
+                      @JsonFormat(shape = JsonFormat.Shape.STRING) LocalTime startTime,
+                      @JsonFormat(shape = JsonFormat.Shape.STRING) LocalTime endTime) {
+    }
+
+    PublicationStatus publicationStatus(long actorMemberId, long itineraryId);
+
+    void changePublication(long actorMemberId, long itineraryId,
+                           ItineraryCommands.CommandEnvelope<ItineraryCommands.ChangePublication> command);
+
+    PublicView publicView(UUID publicId);
+
+    ItineraryCommands.CommandResult copyPublication(long actorMemberId, UUID publicId, UUID commandId);
+}

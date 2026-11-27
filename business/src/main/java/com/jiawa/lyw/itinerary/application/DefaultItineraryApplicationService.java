@@ -22,11 +22,15 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 public class DefaultItineraryApplicationService implements
         ItineraryApplicationService, ItineraryPlaceApplicationService, ItineraryArrangementApplicationService,
-        ItineraryOwnershipApplicationService {
+        ItineraryOwnershipApplicationService, ItineraryPublicationApplicationService {
     private static final String CREATE_OPERATION = "CREATE";
+    private static final String CHANGE_PUBLICATION_OPERATION = "CHANGE_PUBLICATION";
+    private static final String COPY_PUBLICATION_OPERATION = "COPY_PUBLICATION";
     private static final String UPDATE_OVERVIEW_OPERATION = "UPDATE_OVERVIEW";
     private static final String REPLACE_DESTINATIONS_OPERATION = "REPLACE_DESTINATIONS";
     private static final String ADD_ITEM_OPERATION = "ADD_ITEM";
@@ -58,6 +62,105 @@ public class DefaultItineraryApplicationService implements
         this.ids = ids;
         this.hasher = hasher;
         this.clock = clock;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PublicationStatus publicationStatus(long actorMemberId, long itineraryId) {
+        if (actorMemberId <= 0 || itineraryId <= 0
+                || repository.findOwnerMemberId(itineraryId).filter(id -> id == actorMemberId).isEmpty()) {
+            throw notFound();
+        }
+        return new PublicationStatus(repository.findPublicationId(itineraryId).orElse(null));
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void changePublication(
+            long actorMemberId, long itineraryId,
+            ItineraryCommands.CommandEnvelope<ItineraryCommands.ChangePublication> command
+    ) {
+        ItineraryCommands.assertExistingEnvelope(command);
+        ItineraryModels.Snapshot source = lockForOwnership(actorMemberId, itineraryId);
+        String hash = hashForItinerary(CHANGE_PUBLICATION_OPERATION, itineraryId, command);
+        if (replayIfPresent(command.commandId(), actorMemberId, CHANGE_PUBLICATION_OPERATION, hash) != null) {
+            return;
+        }
+        assertVersion(source, command.expectedVersion());
+        reserveExistingCommand(command, actorMemberId, itineraryId, CHANGE_PUBLICATION_OPERATION, hash);
+        repository.withdrawPublication(itineraryId);
+        if (command.payload().published()) {
+            PublicPlan plan = buildPublicPlan(source, command.payload().labels());
+            repository.savePublication(itineraryId, new PublicView(UUID.randomUUID(), clock.instant(), plan));
+        }
+        long nextVersion = bumpVersion(source, clock.instant());
+        complete(command.commandId(), itineraryId, null, nextVersion);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PublicView publicView(UUID publicId) {
+        if (publicId == null) throw notFound();
+        return repository.findPublication(publicId, false).orElseThrow(DefaultItineraryApplicationService::notFound);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ItineraryCommands.CommandResult copyPublication(long actorMemberId, UUID publicId, UUID commandId) {
+        if (actorMemberId <= 0 || publicId == null) {
+            throw invalidItinerary();
+        }
+        var command = new ItineraryCommands.CommandEnvelope<>(commandId, 0, publicId);
+        String hash = hasher.hash(COPY_PUBLICATION_OPERATION, command);
+        var replayed = replayIfPresent(commandId, actorMemberId, COPY_PUBLICATION_OPERATION, hash);
+        if (replayed != null) return replayed;
+
+        // 回撤与复制以同一公开快照行锁排序，副本永远只读取已确认的公开字段。
+        var publication = repository.findPublication(publicId, true);
+        if (publication.isEmpty()) {
+            replayed = replayIfPresent(commandId, actorMemberId, COPY_PUBLICATION_OPERATION, hash);
+            if (replayed != null) return replayed;
+            throw notFound();
+        }
+        Instant now = clock.instant();
+        try {
+            repository.reserveCommand(ids.nextId(), commandId, actorMemberId, COPY_PUBLICATION_OPERATION,
+                    null, 0, hash, now);
+        } catch (DuplicateKeyException conflict) {
+            return replay(commandId, actorMemberId, COPY_PUBLICATION_OPERATION, hash);
+        }
+        PublicPlan plan = publication.get().plan();
+        var draft = new ItineraryCommands.CreateItinerary(plan.title(), plan.startDate(), plan.endDate(),
+                plan.timeZone(), plan.baseCurrency(), plan.destinations().stream()
+                        .map(destination -> new ItineraryCommands.DestinationInput(null, destination.name(),
+                                destination.countryCode(), destination.timeZone())).toList());
+        Map<LocalDate, List<PublicItem>> itemsByDate = plan.days().stream()
+                .collect(Collectors.toMap(PublicDay::date, PublicDay::items));
+        long itineraryId = insertDraft(actorMemberId, draft, itemsByDate, now);
+        return complete(commandId, itineraryId, null, 1);
+    }
+
+    private static PublicPlan buildPublicPlan(ItineraryModels.Snapshot source, ItineraryCommands.PublicLabels labels) {
+        long itemCount = source.days().stream().flatMap(day -> day.items().stream())
+                .filter(item -> !item.deleted()).count();
+        if (labels.destinationNames().size() != source.destinations().size()
+                || labels.itemTitles().size() != itemCount) {
+            throw invalidItinerary();
+        }
+        List<PublicDestination> destinations = new ArrayList<>();
+        for (int index = 0; index < source.destinations().size(); index++) {
+            var destination = source.destinations().get(index);
+            destinations.add(new PublicDestination(labels.destinationNames().get(index),
+                    destination.countryCode(), destination.timeZone().getId()));
+        }
+        var titles = labels.itemTitles().iterator();
+        List<PublicDay> days = source.days().stream()
+                .map(day -> new PublicDay(day.date(), day.items().stream()
+                        .filter(item -> !item.deleted())
+                        .map(item -> new PublicItem(titles.next(), item.startTime(), item.endTime())).toList()))
+                .toList();
+        return new PublicPlan(labels.title(), source.startDate(), source.endDate(), source.timeZone().getId(),
+                source.baseCurrency().getCurrencyCode(), destinations, days);
     }
 
     @Override
@@ -210,7 +313,12 @@ public class DefaultItineraryApplicationService implements
             return replay(command.commandId(), actorMemberId, CREATE_OPERATION, requestHash);
         }
 
-        ItineraryCommands.CreateItinerary payload = command.payload();
+        long itineraryId = insertDraft(actorMemberId, command.payload(), Map.of(), now);
+        return complete(command.commandId(), itineraryId, null, 1);
+    }
+
+    private long insertDraft(long actorMemberId, ItineraryCommands.CreateItinerary payload,
+                             Map<LocalDate, List<PublicItem>> itemsByDate, Instant now) {
         long itineraryId = ids.nextId();
         repository.insertItinerary(new ItineraryRepository.NewItinerary(
                 itineraryId,
@@ -232,12 +340,16 @@ public class DefaultItineraryApplicationService implements
             ));
         }
         for (var date : ItineraryRules.dates(payload.startDate(), payload.endDate())) {
-            repository.insertDay(new ItineraryRepository.NewDay(ids.nextId(), itineraryId, date, now));
+            long newDayId = ids.nextId();
+            repository.insertDay(new ItineraryRepository.NewDay(newDayId, itineraryId, date, now));
+            long position = POSITION_GAP;
+            for (PublicItem item : itemsByDate.getOrDefault(date, List.of())) {
+                repository.insertItem(new ItineraryRepository.NewItem(ids.nextId(), itineraryId, newDayId,
+                        item.title(), null, item.startTime(), item.endTime(), null, null, position, now));
+                position += POSITION_GAP;
+            }
         }
-        if (repository.completeCommand(command.commandId(), itineraryId, null, 1) != 1) {
-            throw new IllegalStateException("Itinerary command completion failed");
-        }
-        return new ItineraryCommands.CommandResult(itineraryId, null, 1, false);
+        return itineraryId;
     }
 
     @Override

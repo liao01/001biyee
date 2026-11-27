@@ -70,6 +70,14 @@ public interface ItineraryRepository {
 
     Optional<ItineraryModels.Snapshot> findSnapshotForUpdate(long itineraryId);
 
+    Optional<UUID> findPublicationId(long itineraryId);
+
+    Optional<ItineraryPublicationApplicationService.PublicView> findPublication(UUID publicId, boolean forUpdate);
+
+    void savePublication(long itineraryId, ItineraryPublicationApplicationService.PublicView publication);
+
+    void withdrawPublication(long itineraryId);
+
     int updateOverview(
             long itineraryId,
             String title,

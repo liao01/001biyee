@@ -31,6 +31,7 @@ const mountEditor = async (api, planningApi = null, mapApi = null, bookingRefere
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/itineraries/:itineraryId', component: ItineraryEditor },
     { path: '/itineraries', component: { template: '<div />' } },
+    { path: '/public-itineraries/:publicId', name: 'public-itinerary', component: { template: '<div />' } },
   ] })
   await router.push('/itineraries/10')
   await router.isReady()
@@ -258,6 +259,50 @@ describe('行程编辑器页面', () => {
     expect(wrapper.get('[aria-label="每日路线文字说明"]').text()).toContain('1. 西湖散步')
     expect(wrapper.get('button[aria-label="收起第 1 天地图"]').attributes('aria-expanded')).toBe('true')
     delete window.__LYW_RUNTIME_CONFIG__
+  })
+
+  it('发布与撤回后重读行程版本，使用最新版本继续更改可见性', async () => {
+    store.commit('setMember', { id: '1', name: '负责人' })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const publication = deferred()
+    const api = {
+      get: vi.fn()
+        .mockResolvedValueOnce(detail())
+        .mockResolvedValueOnce({ ...detail(), version: 2 })
+        .mockResolvedValueOnce({ ...detail(), version: 3 }),
+      publicationStatus: vi.fn()
+        .mockResolvedValueOnce({ publicId: null })
+        .mockResolvedValueOnce({ publicId: 'test-public-id' })
+        .mockResolvedValueOnce({ publicId: null }),
+      setPublication: vi.fn().mockReturnValueOnce(publication.promise).mockResolvedValueOnce(null),
+    }
+    const collaborationApi = {
+      listMembers: vi.fn().mockResolvedValue([
+        { memberId: '1', displayName: '负责人', owner: true, state: 'ACTIVE', role: null },
+      ]),
+      listPendingInvitations: vi.fn().mockResolvedValue([]),
+      listNotifications: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    }
+    const wrapper = await mountEditor(api, null, null, null, collaborationApi)
+    const button = (label) => wrapper.findAll('button').find((entry) => entry.text() === label)
+    try {
+      await button('预览并公开').trigger('click')
+      await wrapper.get('form[aria-label="确认公开内容"] input[type="checkbox"]').setValue(true)
+      await wrapper.get('form[aria-label="确认公开内容"]').trigger('submit')
+      expect(wrapper.get('form[aria-label="基本信息"] button[type="submit"]').element.disabled).toBe(true)
+
+      publication.resolve(null)
+      await flushPromises()
+      expect(wrapper.get('form[aria-label="基本信息"]').text()).toContain('版本 2')
+      await button('撤回公开').trigger('click')
+      await flushPromises()
+      expect(api.setPublication.mock.calls.map(([, command]) => [command.expectedVersion, command.payload.published]))
+        .toEqual([[1, true], [2, false]])
+      expect(wrapper.get('form[aria-label="基本信息"]').text()).toContain('版本 3')
+    } finally {
+      wrapper.unmount()
+      store.commit('clearMember')
+    }
   })
 
   it('服务器投影确认当前成员为只读者后，禁用所有行程写入口', async () => {
