@@ -25,7 +25,11 @@ public interface ExpenseMapper {
     @Select("SELECT " + ENTRY_FIELDS + """
             FROM itinerary_expense e
             WHERE e.itinerary_id = #{itineraryId}
-              AND (e.visibility = 'SHARED' OR e.paid_by_member_id = #{actor})
+              AND (e.paid_by_member_id = #{actor}
+                   OR (e.visibility = 'SHARED' AND EXISTS (
+                       SELECT 1 FROM itinerary_expense_share participant
+                       WHERE participant.expense_id = e.id AND participant.member_id = #{actor}
+                   )))
               AND NOT EXISTS (SELECT 1 FROM itinerary_expense correction WHERE correction.replaces_expense_id = e.id)
             ORDER BY e.created_at DESC, e.id DESC
             """)

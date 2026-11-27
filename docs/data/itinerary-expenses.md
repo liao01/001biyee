@@ -12,7 +12,7 @@ MySQL 的 `itinerary_expense` 保存不可覆盖的费用及更正记录。新�
 
 ## 权限与事务
 
-行程成员从 `GET /web/itineraries/{itineraryId}/expenses` 读取当前费用和结算建议。共同费用仅对当前行程成员可见，个人费用仅对付款成员可见。更正链只由对应的付款成员读取。所有费用响应设置 `Cache-Control: no-store`。
+行程成员从 `GET /web/itineraries/{itineraryId}/expenses` 读取当前费用和结算建议。共同费用仅对该笔付款成员和参与成员可见，个人费用仅对付款成员可见。所有读取首先要求当前行程访问权限，成员退出后不再能读取。汇总和结算仅基于当前用户可见的费用，更正链只由对应的付款成员读取。所有费用响应设置 `Cache-Control: no-store`。
 
 登记和更正由当前有编辑权限的会员发起，付款成员取当前身份。写入前通过 [ItineraryFinancialAccessApplicationService](../../business/src/main/java/com/jiawa/lyw/itinerary/application/ItineraryFinancialAccessApplicationService.java) 锁定行程并复核权限，与改变行程状态和协作角色的操作串行。共同费用可选择当时有效的成员。已退出成员不会出现在新记录的参与成员选项，但旧份额仍用于结算。
 

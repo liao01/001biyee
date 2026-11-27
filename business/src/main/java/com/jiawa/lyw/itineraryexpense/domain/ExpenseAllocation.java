@@ -44,7 +44,9 @@ public final class ExpenseAllocation {
 
     public static Overview overview(long actor, List<Entry> activeEntries) {
         var entries = activeEntries.stream()
-                .filter(entry -> entry.visibility() == Visibility.SHARED || entry.paidByMemberId() == actor)
+                .filter(entry -> entry.paidByMemberId() == actor
+                        || (entry.visibility() == Visibility.SHARED
+                        && entry.shares().stream().anyMatch(share -> share.memberId() == actor)))
                 .toList();
         Map<TotalKey, BigDecimal> amounts = new LinkedHashMap<>();
         Map<String, Map<Long, BigDecimal>> net = new TreeMap<>();

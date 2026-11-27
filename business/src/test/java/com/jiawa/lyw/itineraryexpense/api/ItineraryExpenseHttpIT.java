@@ -124,6 +124,38 @@ class ItineraryExpenseHttpIT {
     }
 
     @Test
+    void sharedExpenseIsVisibleOnlyToCurrentPayerAndParticipantsAcrossCorrections() throws Exception {
+        var editor = mvc(88);
+        String original = entryId(create(editor, request("ACTUAL", "SHARED", "9.00", "[\"42\"]"))
+                .andExpect(status().isOk()));
+        mvc(84).perform(get(ROOT, 100)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.entries.length()").value(0))
+                .andExpect(jsonPath("$.content.totals.length()").value(0))
+                .andExpect(jsonPath("$.content.settlements.length()").value(0));
+        mvc(42).perform(get(ROOT, 100)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.entries[0].id").value(original));
+        mvc(42).perform(get(ROOT + "/{id}/history", 100, original)).andExpect(status().isNotFound());
+        mvc(42).perform(post(ROOT + "/{id}/corrections", 100, original)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request("ACTUAL", "SHARED", "11.00", "[\"42\"]")))
+                .andExpect(status().isNotFound());
+        editor.perform(post(ROOT + "/{id}/corrections", 100, original)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request("ACTUAL", "SHARED", "11.00", "[\"84\"]")))
+                .andExpect(status().isOk());
+        mvc(42).perform(get(ROOT, 100)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.entries.length()").value(0))
+                .andExpect(jsonPath("$.content.totals.length()").value(0));
+        mvc(84).perform(get(ROOT, 100)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.entries.length()").value(1))
+                .andExpect(jsonPath("$.content.totals[0].amount").value("11.00"));
+        editor.perform(get(ROOT + "/{id}/history", 100, original)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2));
+        new JdbcTemplate(dataSource).update("UPDATE itinerary_collaboration_member SET state = 'REMOVED' WHERE member_id = 84 AND itinerary_id = 100");
+        mvc(84).perform(get(ROOT, 100)).andExpect(status().isNotFound());
+    }
+
+    @Test
     void correctionReplacesCurrentTotalAndPreservesOriginalForPayer() throws Exception {
         var owner = mvc(42);
         String id = entryId(create(owner, request("ESTIMATED", "PERSONAL", "3.00", "[]"))
