@@ -534,6 +534,68 @@ CREATE TABLE `itinerary_collaboration_notification` (
   CONSTRAINT `chk_itinerary_collaboration_notification_type` CHECK (`notification_type` IN ('INVITATION_RECEIVED', 'INVITATION_ACCEPTED', 'INVITATION_DECLINED', 'INVITATION_REVOKED', 'ROLE_CHANGED', 'MEMBER_REMOVED', 'OWNERSHIP_TRANSFERRED'))
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '行程协作站内通知';
 
+CREATE TABLE itinerary_expense (
+    id BIGINT NOT NULL,
+    itinerary_id BIGINT NOT NULL,
+    replaces_expense_id BIGINT NULL,
+    expense_type VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    category VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    visibility VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    description VARCHAR(200) NOT NULL,
+    amount DECIMAL(14,2) NOT NULL,
+    currency CHAR(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    paid_by_member_id BIGINT NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE INDEX uk_itinerary_expense_predecessor (replaces_expense_id),
+    UNIQUE INDEX uk_itinerary_expense_identity (id, itinerary_id, paid_by_member_id),
+    INDEX idx_itinerary_expense_itinerary_created (itinerary_id, created_at, id),
+    INDEX idx_itinerary_expense_payer (paid_by_member_id, itinerary_id),
+    CONSTRAINT fk_itinerary_expense_itinerary FOREIGN KEY (itinerary_id) REFERENCES itinerary (id),
+    CONSTRAINT fk_itinerary_expense_payer FOREIGN KEY (paid_by_member_id) REFERENCES member (id),
+    CONSTRAINT fk_itinerary_expense_predecessor FOREIGN KEY (replaces_expense_id, itinerary_id, paid_by_member_id)
+        REFERENCES itinerary_expense (id, itinerary_id, paid_by_member_id),
+    CONSTRAINT chk_itinerary_expense_type CHECK (expense_type IN ('ESTIMATED', 'ACTUAL')),
+    CONSTRAINT chk_itinerary_expense_category CHECK (category IN ('TRANSPORT', 'LODGING', 'FOOD', 'ACTIVITY', 'SHOPPING', 'OTHER')),
+    CONSTRAINT chk_itinerary_expense_visibility CHECK (visibility IN ('PERSONAL', 'SHARED')),
+    CONSTRAINT chk_itinerary_expense_amount CHECK (amount >= 0),
+    CONSTRAINT chk_itinerary_expense_currency CHECK (currency REGEXP '^[A-Z]{3}$')
+) ENGINE = InnoDB DEFAULT CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci
+  COMMENT = '不可覆盖的行程费用及更正链';
+
+CREATE TABLE itinerary_expense_share (
+    expense_id BIGINT NOT NULL,
+    member_id BIGINT NOT NULL,
+    share_amount DECIMAL(14,2) NOT NULL,
+    PRIMARY KEY (expense_id, member_id),
+    INDEX idx_itinerary_expense_share_member (member_id),
+    CONSTRAINT fk_itinerary_expense_share_expense FOREIGN KEY (expense_id)
+        REFERENCES itinerary_expense (id) ON DELETE CASCADE,
+    CONSTRAINT fk_itinerary_expense_share_member FOREIGN KEY (member_id) REFERENCES member (id),
+    CONSTRAINT chk_itinerary_expense_share_amount CHECK (share_amount >= 0)
+) ENGINE = InnoDB DEFAULT CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci
+  COMMENT = '共同费用的不可变成员份额';
+
+CREATE TABLE itinerary_expense_command (
+    command_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    itinerary_id BIGINT NOT NULL,
+    actor_member_id BIGINT NOT NULL,
+    operation VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    request_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    result_expense_id BIGINT NULL,
+    created_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (command_id),
+    INDEX idx_itinerary_expense_command_itinerary (itinerary_id),
+    INDEX idx_itinerary_expense_command_actor (actor_member_id),
+    CONSTRAINT fk_itinerary_expense_command_itinerary FOREIGN KEY (itinerary_id) REFERENCES itinerary (id),
+    CONSTRAINT fk_itinerary_expense_command_actor FOREIGN KEY (actor_member_id) REFERENCES member (id),
+    CONSTRAINT fk_itinerary_expense_command_result FOREIGN KEY (result_expense_id, itinerary_id, actor_member_id)
+        REFERENCES itinerary_expense (id, itinerary_id, paid_by_member_id),
+    CONSTRAINT chk_itinerary_expense_command_operation CHECK (operation IN ('CREATE', 'CORRECT')),
+    CONSTRAINT chk_itinerary_expense_command_hash CHECK (request_hash REGEXP '^[0-9a-f]{64}$')
+) ENGINE = InnoDB DEFAULT CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci
+  COMMENT = '行程费用命令幂等结果';
+
 CREATE TABLE `itinerary_planning_request` (
   `id` bigint NOT NULL,
   `itinerary_id` bigint NOT NULL,

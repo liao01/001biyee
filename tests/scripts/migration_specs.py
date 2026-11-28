@@ -54,3 +54,9 @@ ITINERARY_COLLABORATION_MIGRATION = MigrationSpec(
     apply_variable="apply_itinerary_collaboration_migration",
     schema_prefix="lyw_itinerary_collaboration_migration_test",
 )
+
+ITINERARY_EXPENSES_MIGRATION = MigrationSpec(
+    name="itinerary_expenses",
+    apply_variable="apply_itinerary_expenses_migration",
+    schema_prefix="lyw_itinerary_expenses_migration_test",
+)
