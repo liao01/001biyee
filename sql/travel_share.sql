@@ -596,6 +596,28 @@ CREATE TABLE itinerary_expense_command (
 ) ENGINE = InnoDB DEFAULT CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci
   COMMENT = '行程费用命令幂等结果';
 
+CREATE TABLE `itinerary_execution_record` (
+  `id` bigint NOT NULL,
+  `itinerary_id` bigint NOT NULL,
+  `actor_member_id` bigint NOT NULL,
+  `command_id` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `request_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `planned_item_id` bigint NULL,
+  `place_name` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `experience` varchar(2000) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `visited_at` datetime(3) NOT NULL,
+  `expense_id` bigint NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_itinerary_execution_command` (`command_id`),
+  UNIQUE INDEX `uk_itinerary_execution_expense` (`expense_id`),
+  INDEX `idx_itinerary_execution_itinerary_visit` (`itinerary_id`, `visited_at`, `id`),
+  CONSTRAINT `fk_execution_itinerary` FOREIGN KEY (`itinerary_id`) REFERENCES `itinerary` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_execution_actor` FOREIGN KEY (`actor_member_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_execution_item` FOREIGN KEY (`planned_item_id`) REFERENCES `itinerary_item` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_execution_expense` FOREIGN KEY (`expense_id`) REFERENCES `itinerary_expense` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_execution_request_hash` CHECK (`request_hash` REGEXP '^[0-9a-f]{64}$')
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `itinerary_planning_request` (
   `id` bigint NOT NULL,
   `itinerary_id` bigint NOT NULL,

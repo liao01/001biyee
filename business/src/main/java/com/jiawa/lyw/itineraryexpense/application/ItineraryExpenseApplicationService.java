@@ -6,10 +6,15 @@ import com.jiawa.lyw.itineraryexpense.domain.ExpenseModels.ExpenseType;
 import com.jiawa.lyw.itineraryexpense.domain.ExpenseModels.Overview;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** The only expense application boundary for other modules. */
 public interface ItineraryExpenseApplicationService {
     View overview(long actorMemberId, long itineraryId);
+
+    /** Resolve original IDs to current entries only when the current entry is visible to the actor. */
+    Map<Long, Entry> visibleCurrent(long actorMemberId, long itineraryId, Set<Long> originalIds);
 
     /** Joins the caller's transaction when invoked as part of another business command. */
     WriteResult create(long actorMemberId, long itineraryId, Command command);
