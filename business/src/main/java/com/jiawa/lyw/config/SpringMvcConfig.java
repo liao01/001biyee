@@ -35,6 +35,7 @@ public class SpringMvcConfig implements WebMvcConfigurer {
                         "/web/post/categories",
                         "/web/post/post-findAll",
                         "/web/post/detail",
+                        "/web/public-itineraries/*",
                         "/web/comment/findall-comment"
                 );
 

@@ -10,6 +10,18 @@ import java.util.List;
 
 @Mapper
 public interface ItineraryMapper {
+    String findPublicationId(@Param("itineraryId") long itineraryId);
+
+    ItineraryRows.PublicationRow findPublication(@Param("publicId") String publicId,
+                                                  @Param("forUpdate") boolean forUpdate);
+
+    void insertPublication(@Param("itineraryId") long itineraryId,
+                            @Param("publicId") String publicId,
+                            @Param("publishedAt") Instant publishedAt,
+                            @Param("publicPlan") String publicPlan);
+
+    void withdrawPublication(@Param("itineraryId") long itineraryId);
+
     void insertCommand(
             @Param("id") long id,
             @Param("commandId") String commandId,

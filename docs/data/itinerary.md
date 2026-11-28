@@ -13,6 +13,7 @@
 - 已确认预订参考的唯一扩展口径见[预订参考数据链路](itinerary-booking-reference.md)；本页不复制其字段、缓存、候选令牌或供应商规则。
 - 成员协作关系、邀请、站内通知与转让审计的唯一扩展口径见[行程成员协作数据链路](itinerary-collaboration.md)；负责人仍只以本页 `itinerary.owner_member_id` 为事实源，本页不复制协作表字段或权限状态。
 - 分类预算、行程费用、更正及共同费用分摊见[行程费用数据链路](itinerary-expenses.md)。
+- 公开状态、可分享页面和独立复制的事实源见[公开行程数据链路](itinerary-publication.md)。公开快照使用独立表。
 
 ## 六张正式 MySQL 事实源表
 

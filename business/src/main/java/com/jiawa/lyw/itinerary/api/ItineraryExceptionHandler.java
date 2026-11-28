@@ -17,7 +17,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = ItineraryController.class)
+@RestControllerAdvice(assignableTypes = {ItineraryController.class, ItineraryPublicationController.class})
 public class ItineraryExceptionHandler {
     @ExceptionHandler(ItineraryException.class)
     public ResponseEntity<CommonResp<ItineraryHttpModels.ErrorContent>> itineraryFailure(
