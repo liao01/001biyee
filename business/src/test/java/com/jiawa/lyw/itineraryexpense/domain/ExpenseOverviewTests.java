@@ -16,6 +16,26 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ExpenseOverviewTests {
     @Test
+    void onlyReturnsActorSettlementAndBalanceWhenSharedExpensesPartiallyOverlap() {
+        var entries = List.of(
+                new Entry(1, 10, null, ExpenseType.ACTUAL, Category.FOOD, Visibility.SHARED, "",
+                        money("10.00"), "CNY", 1, Instant.EPOCH,
+                        List.of(new Share(2, money("5.00")), new Share(3, money("5.00")))),
+                expense(2, ExpenseType.ACTUAL, "CNY", "5.00", 1, new Share(2, money("5.00")))
+        );
+        var participant = ExpenseAllocation.overview(3, entries);
+        assertEquals(List.of(new Settlement("CNY", 3, 1, money("5.00"))), participant.settlements());
+        assertEquals(List.of(new ExpenseModels.Balance("CNY", 3, money("-5.00"))), participant.balances());
+        var debtor = ExpenseAllocation.overview(2, entries);
+        assertEquals(List.of(new Settlement("CNY", 2, 1, money("10.00"))), debtor.settlements());
+        assertEquals(List.of(new ExpenseModels.Balance("CNY", 2, money("-10.00"))), debtor.balances());
+        var payer = ExpenseAllocation.overview(1, entries);
+        assertEquals(List.of(new Settlement("CNY", 2, 1, money("10.00")),
+                new Settlement("CNY", 3, 1, money("5.00"))), payer.settlements());
+        assertEquals(List.of(new ExpenseModels.Balance("CNY", 1, money("15.00"))), payer.balances());
+    }
+
+    @Test
     void settlementsRemainConsistentAcrossPartialVisibilityWithoutTriangularCompression() {
         var entries = List.of(
                 expense(1, ExpenseType.ACTUAL, "CNY", "10.00", 1, new Share(2, money("10.00"))),

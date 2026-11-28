@@ -78,12 +78,16 @@ public final class ExpenseAllocation {
         List<Balance> balances = new ArrayList<>();
         net.forEach((currency, currencyNet) -> {
             var members = currencyNet.entrySet().stream()
+                    .filter(entry -> entry.getKey() == actor)
                     .map(entry -> new Balance(currency, entry.getKey(), entry.getValue()))
                     .toList();
             balances.addAll(members);
         });
         List<Settlement> settlements = new ArrayList<>();
         pairAmounts.forEach((pair, amount) -> {
+            if (pair.low() != actor && pair.high() != actor) {
+                return;
+            }
             if (amount.signum() > 0) {
                 settlements.add(new Settlement(pair.currency(), pair.low(), pair.high(), amount));
             } else if (amount.signum() < 0) {

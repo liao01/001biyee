@@ -27,7 +27,7 @@
           </ul>
         </section>
         <section aria-labelledby="expense-settlements-title">
-          <h3 id="expense-settlements-title">可见共同费用的结算建议</h3>
+          <h3 id="expense-settlements-title">与我相关的结算建议</h3>
           <p>仅根据你参与或垫付的实际共同费用，按成员双方分别抵消。</p>
           <p v-if="!overview.settlements.length">当前没有需要结算的金额。</p>
           <ul v-else class="expense-rows">

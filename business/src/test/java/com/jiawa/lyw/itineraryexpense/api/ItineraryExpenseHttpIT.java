@@ -113,7 +113,7 @@ class ItineraryExpenseHttpIT {
         reader.perform(get(ROOT, 100)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.entries.length()").value(1))
                 .andExpect(jsonPath("$.content.entries[0].id").value(id))
-                .andExpect(jsonPath("$.content.settlements[0].amount").value("3.34"));
+                .andExpect(jsonPath("$.content.settlements[0].amount").value("3.33"));
         create(reader, request("ACTUAL", "PERSONAL", "14.00", "[]")).andExpect(status().isNotFound());
         mvc(92).perform(get(ROOT, 100)).andExpect(status().isNotFound());
         create(editor, request("ACTUAL", "SHARED", "1.00", "[\"92\"]"))
@@ -121,6 +121,26 @@ class ItineraryExpenseHttpIT {
         create(editor, request("ACTUAL", "SHARED", "1.00", "[84.1]"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.content.errorCode").value("INVALID_PARTICIPANT"));
+    }
+
+    @Test
+    void participantDoesNotReceivePartialSettlementBetweenOtherMembers() throws Exception {
+        create(mvc(42), request("ACTUAL", "SHARED", "10.00", "[\"84\",\"88\"]"))
+                .andExpect(status().isOk());
+        create(mvc(42), request("ACTUAL", "SHARED", "5.00", "[\"88\"]"))
+                .andExpect(status().isOk());
+        mvc(84).perform(get(ROOT, 100)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.settlements.length()").value(1))
+                .andExpect(jsonPath("$.content.settlements[0].fromMemberId").value("84"))
+                .andExpect(jsonPath("$.content.settlements[0].toMemberId").value("42"))
+                .andExpect(jsonPath("$.content.settlements[0].amount").value("5.00"))
+                .andExpect(jsonPath("$.content.balances.length()").value(1))
+                .andExpect(jsonPath("$.content.balances[0].memberId").value("84"));
+        mvc(88).perform(get(ROOT, 100)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.settlements.length()").value(1))
+                .andExpect(jsonPath("$.content.settlements[0].amount").value("10.00"))
+                .andExpect(jsonPath("$.content.balances.length()").value(1))
+                .andExpect(jsonPath("$.content.balances[0].memberId").value("88"));
     }
 
     @Test
