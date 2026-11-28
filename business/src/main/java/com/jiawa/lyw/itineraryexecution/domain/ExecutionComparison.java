@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -36,15 +35,12 @@ public final class ExecutionComparison {
         }
     }
 
-    public static Result compare(List<PlannedStop> planned, List<ActualVisit> visits, ZoneId timeZone) {
+    public static Result compare(List<PlannedStop> planned, List<ActualVisit> visits, ZoneId timeZone,
+                                 Map<String, BigDecimal> actualCosts) {
         BigDecimal plannedCost = planned.stream().map(PlannedStop::estimatedCost)
                 .filter(cost -> cost != null).reduce(new BigDecimal("0.00"), BigDecimal::add);
-        Map<String, BigDecimal> actualCosts = new LinkedHashMap<>();
         List<LocalVisit> actual = visits.stream().map(visit -> {
             var local = visit.visitedAt().atZone(timeZone);
-            if (visit.actualCost() != null) {
-                actualCosts.merge(visit.currency(), visit.actualCost(), BigDecimal::add);
-            }
             return new LocalVisit(visit.id(), visit.plannedItemId(), visit.placeName(), visit.experience(),
                     visit.visitedAt(), local.toLocalDate(), local.toLocalTime(), visit.currency(), visit.actualCost());
         }).toList();

@@ -7,7 +7,7 @@ describe('ItineraryExecutionPanel', () => {
     const api = {
       overview: vi.fn().mockResolvedValue({
         today: '2026-10-01', timeZone: 'Asia/Shanghai', inProgress: true,
-        planned: [{ itemId: '300', title: '计划西湖', placeName: '杭州', date: '2026-10-01' }],
+        planned: [{ itemId: '300', title: '计划西湖', placeName: '确认地点：西湖东', date: '2026-10-01' }],
         visits: [],
       }),
       create: vi.fn().mockResolvedValue({ id: '400', replayed: false }),
@@ -18,6 +18,7 @@ describe('ItineraryExecutionPanel', () => {
     })
     await flushPromises()
     expect(wrapper.text()).toContain('计划西湖')
+    expect(wrapper.text()).toContain('确认地点：西湖东')
     await wrapper.get('#execution-plan').setValue('300')
     await wrapper.get('#execution-place').setValue('西湖东')
     await wrapper.get('#execution-visited').setValue('2026-10-01T10:00')
@@ -63,5 +64,43 @@ describe('ItineraryExecutionPanel', () => {
     expect(wrapper.text()).toContain('西湖东')
     expect(wrapper.text()).toContain('24.00')
     expect(wrapper.find('form').exists()).toBe(false)
+  })
+
+  it('reloads on status and itinerary changes and ignores stale requests', async () => {
+    let resolveOld
+    const api = {
+      overview: vi.fn().mockImplementation(() => new Promise(resolve => { resolveOld = resolve })),
+      comparison: vi.fn().mockResolvedValue({ planned: [{ itemId: '301', title: '新行程', date: '2026-10-02' }], actual: [], plannedCost: '0.00', actualCosts: {} }),
+    }
+    const wrapper = mount(ItineraryExecutionPanel, { props: { itineraryId: '100', api, status: 'IN_PROGRESS' } })
+    await wrapper.setProps({ itineraryId: '101', status: 'COMPLETED' })
+    await flushPromises()
+    expect(api.comparison).toHaveBeenCalledWith('101')
+    expect(wrapper.text()).toContain('新行程')
+    resolveOld({ planned: [{ itemId: '300', title: '旧行程' }], visits: [], inProgress: true })
+    await flushPromises()
+    expect(wrapper.text()).toContain('新行程')
+    expect(wrapper.text()).not.toContain('旧行程')
+    wrapper.unmount()
+  })
+
+  it('recovers from an old load error after changing status and ignores errors after unmount', async () => {
+    let rejectPending
+    const api = {
+      overview: vi.fn().mockRejectedValueOnce(new Error('旧加载失败'))
+        .mockImplementationOnce(() => new Promise((_, reject) => { rejectPending = reject })),
+      comparison: vi.fn().mockResolvedValue({ planned: [], actual: [], plannedCost: '0.00', actualCosts: {} }),
+    }
+    const wrapper = mount(ItineraryExecutionPanel, { props: { itineraryId: '100', api, status: 'IN_PROGRESS' } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('旧加载失败')
+    await wrapper.setProps({ status: 'COMPLETED' })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('旧加载失败')
+    expect(wrapper.text()).toContain('计划路线')
+    await wrapper.setProps({ status: 'IN_PROGRESS' })
+    wrapper.unmount()
+    rejectPending(new Error('卸载后的失败'))
+    await flushPromises()
   })
 })

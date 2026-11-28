@@ -7,13 +7,20 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.run_backend_integration import main
+from scripts.run_backend_integration import main, container_test_sources_exist
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class BackendIntegrationRunnerTests(unittest.TestCase):
+    def test_missing_execution_http_test_blocks_container_suite(self):
+        original = Path.is_file
+        def exists(path):
+            return False if path.name == 'ItineraryExecutionHttpIT.java' else original(path)
+        with patch.object(Path, 'is_file', exists):
+            self.assertFalse(container_test_sources_exist())
+
     def test_container_mode_enables_the_complete_suite_and_does_not_forward_a_local_dsn(self):
         with patch.dict(os.environ, {"LYW_MIGRATION_TEST_DSN": "invalid-test-dsn"}), \
                 patch.object(sys, "argv", ["run_backend_integration", "--containers"]), \

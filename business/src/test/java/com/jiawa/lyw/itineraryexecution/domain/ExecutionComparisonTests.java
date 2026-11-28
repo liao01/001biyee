@@ -22,7 +22,8 @@ class ExecutionComparisonTests {
         var actual = new ExecutionComparison.ActualVisit(10, 5L, "West Lake East", "Crowded",
                 Instant.parse("2026-10-01T02:00:00Z"), "CNY", new BigDecimal("24.00"));
 
-        var result = ExecutionComparison.compare(List.of(planned), List.of(actual), ZoneId.of("Asia/Shanghai"));
+        var result = ExecutionComparison.compare(List.of(planned), List.of(actual), ZoneId.of("Asia/Shanghai"),
+                java.util.Map.of("CNY", new BigDecimal("24.00")));
 
         assertEquals("Hangzhou", result.planned().get(0).placeName());
         assertEquals("West Lake East", result.actual().get(0).placeName());

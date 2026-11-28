@@ -59,6 +59,7 @@ class ItineraryExecutionHttpIT {
         jdbc.update("DELETE FROM itinerary_expense_command WHERE itinerary_id=100");
         jdbc.update("DELETE FROM itinerary_expense WHERE itinerary_id=100 AND replaces_expense_id IS NOT NULL");
         jdbc.update("DELETE FROM itinerary_expense WHERE itinerary_id=100");
+        jdbc.update("DELETE FROM itinerary_item_place WHERE itinerary_id=100");
         jdbc.update("DELETE FROM itinerary_item WHERE itinerary_id=100");
         jdbc.update("DELETE FROM itinerary WHERE id=100");
         jdbc.update("DELETE FROM member WHERE id IN (42,84)");
@@ -132,9 +133,24 @@ class ItineraryExecutionHttpIT {
                 java.util.UUID.fromString("00000000-0000-0000-0000-000000002399"),
                 ExpenseModels.ExpenseType.ACTUAL, ExpenseModels.Category.FOOD, ExpenseModels.Visibility.PERSONAL,
                 "测试数据：更正", new java.math.BigDecimal("30.00"), "CNY", List.of()));
+        expenses.create(42, 100, new ExpenseModels.Command(
+                java.util.UUID.fromString("00000000-0000-0000-0000-000000002397"),
+                ExpenseModels.ExpenseType.ACTUAL, ExpenseModels.Category.FOOD, ExpenseModels.Visibility.PERSONAL,
+                "测试数据：独立费用", new java.math.BigDecimal("10.00"), "CNY", List.of()));
         owner.perform(get("/web/itineraries/100/execution-comparison")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.actual[0].actualCost").value(30.00));
+                .andExpect(jsonPath("$.content.actual[0].actualCost").value(30.00))
+                .andExpect(jsonPath("$.content.actualCosts.CNY").value(40.00));
         mvc(84).perform(get("/web/itineraries/100/execution-comparison")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.actual[0].actualCost").doesNotExist())
+                .andExpect(jsonPath("$.content.actualCosts.CNY").doesNotExist());
+        expenses.create(42, 100, new ExpenseModels.Command(
+                java.util.UUID.fromString("00000000-0000-0000-0000-000000002396"),
+                ExpenseModels.ExpenseType.ACTUAL, ExpenseModels.Category.FOOD, ExpenseModels.Visibility.SHARED,
+                "测试数据：共同费用", new java.math.BigDecimal("5.00"), "CNY", List.of(84L)));
+        owner.perform(get("/web/itineraries/100/execution-comparison")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.actualCosts.CNY").value(45.00));
+        mvc(84).perform(get("/web/itineraries/100/execution-comparison")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.actualCosts.CNY").value(5.00))
                 .andExpect(jsonPath("$.content.actual[0].actualCost").doesNotExist());
     }
 
@@ -149,6 +165,18 @@ class ItineraryExecutionHttpIT {
                 .andExpect(jsonPath("$.content.visits.length()").value(0));
         mvc(99).perform(get("/web/itineraries/100/execution-overview"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void confirmedPlaceIsPreferredOverOlderFreeTextInOverviewAndComparison() throws Exception {
+        jdbc.update("INSERT INTO itinerary_item_place(item_id,itinerary_id,source,name,longitude,latitude,coordinate_system,confirmed_at,updated_at) " +
+                "VALUES (300,100,'MANUAL','测试数据：确认地点',120.1,30.2,'GCJ02',NOW(3),NOW(3))");
+        jdbc.update("UPDATE itinerary SET status='IN_PROGRESS' WHERE id=100");
+        mvc(42).perform(get("/web/itineraries/100/execution-overview")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.planned[0].placeName").value("测试数据：确认地点"));
+        jdbc.update("UPDATE itinerary SET status='COMPLETED' WHERE id=100");
+        mvc(42).perform(get("/web/itineraries/100/execution-comparison")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.planned[0].placeName").value("测试数据：确认地点"));
     }
 
     @Test

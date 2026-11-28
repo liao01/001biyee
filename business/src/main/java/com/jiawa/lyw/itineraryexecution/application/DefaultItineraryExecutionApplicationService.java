@@ -100,7 +100,8 @@ public class DefaultItineraryExecutionApplicationService implements ItineraryExe
         var planned = snapshot.days().stream().flatMap(day -> day.items().stream()
                 .filter(item -> !item.deleted())
                 .map(item -> new ExecutionComparison.PlannedStop(item.id(), day.date(), item.title(),
-                        item.placeName(), item.startTime(), item.endTime(), item.estimatedCost()))).toList();
+                        item.placeReference() == null ? item.placeName() : item.placeReference().name(),
+                        item.startTime(), item.endTime(), item.estimatedCost()))).toList();
         var records = repository.byItinerary(itineraryId);
         var originalIds = records.stream().map(ExecutionRepository.Visit::expenseId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
@@ -114,7 +115,10 @@ public class DefaultItineraryExecutionApplicationService implements ItineraryExe
                     visit.experience(), visit.visitedAt(), expense == null ? null : expense.currency(),
                     expense == null ? null : expense.amount());
         }).toList();
-        return ExecutionComparison.compare(planned, visits, snapshot.timeZone());
+        var actualCosts = expenses.overview(actor, itineraryId).overview().entries().stream()
+                .filter(entry -> entry.type() == com.jiawa.lyw.itineraryexpense.domain.ExpenseModels.ExpenseType.ACTUAL)
+                .collect(Collectors.toMap(entry -> entry.currency(), entry -> entry.amount(), java.math.BigDecimal::add));
+        return ExecutionComparison.compare(planned, visits, snapshot.timeZone(), actualCosts);
     }
 
     private String hash(ExecutionCommand command) {

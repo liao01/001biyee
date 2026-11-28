@@ -78,7 +78,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { itineraryExecutionHttp } from './itineraryExecutionHttp.js'
 import { itineraryExpenseHttp } from '../itinerary-expense/itineraryExpenseHttp.js'
 
@@ -99,31 +99,42 @@ const expenseMetadata = ref(null)
 const includeCost = ref(false)
 const draft = reactive({ plannedItemId: '', placeName: '', visitedAt: '', experience: '', category: '', cost: '' })
 let pending = null
+let loadVersion = 0
+let active = true
 const visits = computed(() => data.value?.actual || data.value?.visits || [])
 
 const load = async () => {
+  const version = ++loadVersion
+  const itineraryId = props.itineraryId
+  const status = props.status
   loading.value = true
   error.value = ''
   try {
-    data.value = props.status === 'COMPLETED'
-      ? await props.api.comparison(props.itineraryId)
-      : await props.api.overview(props.itineraryId)
-    if (data.value.inProgress && !props.disabled) {
+    const result = status === 'COMPLETED'
+      ? await props.api.comparison(itineraryId)
+      : await props.api.overview(itineraryId)
+    if (!active || version !== loadVersion) return
+    data.value = result
+    if (result.inProgress && !props.disabled) {
       try {
-        expenseMetadata.value = await props.expenseApi.overview(props.itineraryId)
+        const metadata = await props.expenseApi.overview(itineraryId)
+        if (!active || version !== loadVersion) return
+        expenseMetadata.value = metadata
         draft.category ||= expenseMetadata.value.categories[0]?.value || ''
       } catch {
-        expenseMetadata.value = null
+        if (active && version === loadVersion) expenseMetadata.value = null
       }
     }
   } catch (failure) {
-    error.value = failure.message || '暂时无法读取旅行记录。'
+    if (active && version === loadVersion) error.value = failure.message || '暂时无法读取旅行记录。'
   } finally {
-    loading.value = false
+    if (active && version === loadVersion) loading.value = false
   }
 }
 const submit = async () => {
   if (saving.value || props.disabled) return
+  const itineraryId = props.itineraryId
+  const status = props.status
   error.value = ''
   if (includeCost.value && (!expenseMetadata.value || !/^[0-9]{1,12}(\.[0-9]{1,2})?$/.test(draft.cost))) {
     error.value = '请输入有效费用，最多两位小数。'
@@ -147,19 +158,27 @@ const submit = async () => {
   }
   saving.value = true
   try {
-    await props.api.create(props.itineraryId, pending.command)
+    await props.api.create(itineraryId, pending.command)
+    if (!active || itineraryId !== props.itineraryId || status !== props.status) return
     pending = null
     Object.assign(draft, { plannedItemId: '', placeName: '', visitedAt: '', experience: '', cost: '' })
     includeCost.value = false
     notice.value = '到访已记录。'
     await load()
   } catch (failure) {
-    error.value = failure.message || '保存失败，请重试。'
+    if (active && itineraryId === props.itineraryId && status === props.status) error.value = failure.message || '保存失败，请重试。'
   } finally {
     saving.value = false
   }
 }
-onMounted(load)
+watch(() => [props.itineraryId, props.status], () => {
+  data.value = null
+  expenseMetadata.value = null
+  notice.value = ''
+  pending = null
+  load()
+}, { immediate: true })
+onUnmounted(() => { active = false; loadVersion++ })
 </script>
 
 <style scoped>
