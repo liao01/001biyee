@@ -16,6 +16,35 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ExpenseOverviewTests {
     @Test
+    void settlementsRemainConsistentAcrossPartialVisibilityWithoutTriangularCompression() {
+        var entries = List.of(
+                expense(1, ExpenseType.ACTUAL, "CNY", "10.00", 1, new Share(2, money("10.00"))),
+                expense(2, ExpenseType.ACTUAL, "CNY", "10.00", 2, new Share(3, money("10.00")))
+        );
+        assertEquals(List.of(new Settlement("CNY", 2, 1, money("10.00"))),
+                ExpenseAllocation.overview(1, entries).settlements());
+        assertEquals(List.of(new Settlement("CNY", 2, 1, money("10.00")),
+                        new Settlement("CNY", 3, 2, money("10.00"))),
+                ExpenseAllocation.overview(2, entries).settlements());
+        assertEquals(List.of(new Settlement("CNY", 3, 2, money("10.00"))),
+                ExpenseAllocation.overview(3, entries).settlements());
+    }
+
+    @Test
+    void oppositeSharesBetweenSameTwoMembersCancelWithinCurrency() {
+        var entries = List.of(
+                expense(1, ExpenseType.ACTUAL, "CNY", "10.00", 1, new Share(2, money("10.00"))),
+                expense(2, ExpenseType.ACTUAL, "CNY", "4.00", 2, new Share(1, money("4.00"))),
+                expense(3, ExpenseType.ACTUAL, "USD", "2.00", 2, new Share(1, money("2.00")))
+        );
+        var expected = List.of(new Settlement("CNY", 2, 1, money("6.00")),
+                new Settlement("USD", 1, 2, money("2.00")));
+        assertEquals(expected, ExpenseAllocation.overview(1, entries).settlements());
+        assertEquals(expected, ExpenseAllocation.overview(2, entries).settlements());
+        assertEquals(expected, ExpenseAllocation.overview(2, entries).settlements());
+    }
+
+    @Test
     void reportsExpectedTotalsAndNetsActualSharedExpensesSeparatelyByCurrency() {
         var overview = ExpenseAllocation.overview(2L, List.of(
                 expense(1, ExpenseType.ACTUAL, "CNY", "10.00", 2, new Share(9, money("10.00"))),

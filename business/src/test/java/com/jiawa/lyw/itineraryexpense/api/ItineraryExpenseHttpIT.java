@@ -124,6 +124,29 @@ class ItineraryExpenseHttpIT {
     }
 
     @Test
+    void settlementUsesVisiblePairwiseSharesWithoutChangingOtherMembersObligations() throws Exception {
+        String first = request("ACTUAL", "SHARED", "10.00", "[\"88\"]");
+        String second = request("ACTUAL", "SHARED", "10.00", "[\"84\"]");
+        create(mvc(42), first).andExpect(status().isOk());
+        create(mvc(42), first).andExpect(status().isOk()).andExpect(jsonPath("$.content.replayed").value(true));
+        create(mvc(88), second).andExpect(status().isOk());
+        mvc(42).perform(get(ROOT, 100)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.settlements.length()").value(1))
+                .andExpect(jsonPath("$.content.settlements[0].fromMemberId").value("88"))
+                .andExpect(jsonPath("$.content.settlements[0].toMemberId").value("42"));
+        mvc(88).perform(get(ROOT, 100)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.settlements.length()").value(2))
+                .andExpect(jsonPath("$.content.settlements[0].fromMemberId").value("88"))
+                .andExpect(jsonPath("$.content.settlements[0].toMemberId").value("42"))
+                .andExpect(jsonPath("$.content.settlements[1].fromMemberId").value("84"))
+                .andExpect(jsonPath("$.content.settlements[1].toMemberId").value("88"));
+        mvc(84).perform(get(ROOT, 100)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.settlements.length()").value(1))
+                .andExpect(jsonPath("$.content.settlements[0].fromMemberId").value("84"))
+                .andExpect(jsonPath("$.content.settlements[0].toMemberId").value("88"));
+    }
+
+    @Test
     void sharedExpenseIsVisibleOnlyToCurrentPayerAndParticipantsAcrossCorrections() throws Exception {
         var editor = mvc(88);
         String original = entryId(create(editor, request("ACTUAL", "SHARED", "9.00", "[\"42\"]"))

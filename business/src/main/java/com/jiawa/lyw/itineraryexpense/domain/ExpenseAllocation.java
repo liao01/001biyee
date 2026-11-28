@@ -50,6 +50,9 @@ public final class ExpenseAllocation {
                 .toList();
         Map<TotalKey, BigDecimal> amounts = new LinkedHashMap<>();
         Map<String, Map<Long, BigDecimal>> net = new TreeMap<>();
+        Map<Pair, BigDecimal> pairAmounts = new TreeMap<>(
+                java.util.Comparator.comparing(Pair::currency).thenComparingLong(Pair::low)
+                        .thenComparingLong(Pair::high));
         for (Entry entry : entries) {
             amounts.merge(new TotalKey(entry.currency(), entry.type(), entry.category(), entry.visibility()),
                     entry.amount(), BigDecimal::add);
@@ -58,6 +61,12 @@ public final class ExpenseAllocation {
                 currencyNet.merge(entry.paidByMemberId(), entry.amount(), BigDecimal::add);
                 for (var share : entry.shares()) {
                     currencyNet.merge(share.memberId(), share.amount().negate(), BigDecimal::add);
+                    if (share.memberId() != entry.paidByMemberId()) {
+                        long low = Math.min(share.memberId(), entry.paidByMemberId());
+                        long high = Math.max(share.memberId(), entry.paidByMemberId());
+                        BigDecimal signed = share.memberId() == low ? share.amount() : share.amount().negate();
+                        pairAmounts.merge(new Pair(entry.currency(), low, high), signed, BigDecimal::add);
+                    }
                 }
             }
         }
@@ -67,34 +76,24 @@ public final class ExpenseAllocation {
                         .thenComparing(CategoryTotal::category).thenComparing(CategoryTotal::visibility))
                 .toList();
         List<Balance> balances = new ArrayList<>();
-        List<Settlement> settlements = new ArrayList<>();
         net.forEach((currency, currencyNet) -> {
             var members = currencyNet.entrySet().stream()
                     .map(entry -> new Balance(currency, entry.getKey(), entry.getValue()))
                     .toList();
             balances.addAll(members);
-            settlements.addAll(settle(currency, members));
+        });
+        List<Settlement> settlements = new ArrayList<>();
+        pairAmounts.forEach((pair, amount) -> {
+            if (amount.signum() > 0) {
+                settlements.add(new Settlement(pair.currency(), pair.low(), pair.high(), amount));
+            } else if (amount.signum() < 0) {
+                settlements.add(new Settlement(pair.currency(), pair.high(), pair.low(), amount.negate()));
+            }
         });
         return new Overview(entries, totals, balances, settlements);
     }
 
-    private static List<Settlement> settle(String currency, List<Balance> members) {
-        var debtors = members.stream().filter(balance -> balance.netAmount().signum() < 0).iterator();
-        var creditors = members.stream().filter(balance -> balance.netAmount().signum() > 0).iterator();
-        List<Settlement> result = new ArrayList<>();
-        Balance debtor = debtors.hasNext() ? debtors.next() : null;
-        Balance creditor = creditors.hasNext() ? creditors.next() : null;
-        while (debtor != null && creditor != null) {
-            BigDecimal transfer = debtor.netAmount().abs().min(creditor.netAmount());
-            result.add(new Settlement(currency, debtor.memberId(), creditor.memberId(), transfer));
-            BigDecimal remainingDebt = debtor.netAmount().add(transfer);
-            BigDecimal remainingCredit = creditor.netAmount().subtract(transfer);
-            debtor = remainingDebt.signum() != 0 ? new Balance(currency, debtor.memberId(), remainingDebt)
-                    : (debtors.hasNext() ? debtors.next() : null);
-            creditor = remainingCredit.signum() != 0 ? new Balance(currency, creditor.memberId(), remainingCredit)
-                    : (creditors.hasNext() ? creditors.next() : null);
-        }
-        return result;
+    private record Pair(String currency, long low, long high) {
     }
 
     private record TotalKey(String currency, ExpenseType type, Category category, Visibility visibility) {

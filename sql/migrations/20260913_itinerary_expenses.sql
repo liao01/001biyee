@@ -29,6 +29,17 @@ CREATE TEMPORARY TABLE itinerary_expense_check_contract AS
     UNION ALL SELECT 'itinerary_expense_command', 'chk_itinerary_expense_command_operation', 'operationinCREATE,CORRECT'
     UNION ALL SELECT 'itinerary_expense_command', 'chk_itinerary_expense_command_hash', 'regexp_likerequest_hash,^[0-9a-f]{64}$';
 
+DROP TEMPORARY TABLE IF EXISTS itinerary_expense_check_literals;
+CREATE TEMPORARY TABLE itinerary_expense_check_literals AS
+    SELECT 'chk_itinerary_expense_type' AS constraint_name, CONCAT_WS('|', QUOTE('ESTIMATED'), QUOTE('ACTUAL')) AS literals
+    UNION ALL SELECT 'chk_itinerary_expense_category', CONCAT_WS('|', QUOTE('TRANSPORT'), QUOTE('LODGING'), QUOTE('FOOD'), QUOTE('ACTIVITY'), QUOTE('SHOPPING'), QUOTE('OTHER'))
+    UNION ALL SELECT 'chk_itinerary_expense_visibility', CONCAT_WS('|', QUOTE('PERSONAL'), QUOTE('SHARED'))
+    UNION ALL SELECT 'chk_itinerary_expense_amount', ''
+    UNION ALL SELECT 'chk_itinerary_expense_currency', QUOTE('^[A-Z]{3}$')
+    UNION ALL SELECT 'chk_itinerary_expense_share_amount', ''
+    UNION ALL SELECT 'chk_itinerary_expense_command_operation', CONCAT_WS('|', QUOTE('CREATE'), QUOTE('CORRECT'))
+    UNION ALL SELECT 'chk_itinerary_expense_command_hash', QUOTE('^[0-9a-f]{64}$');
+
 DROP TEMPORARY TABLE IF EXISTS itinerary_expense_index_contract;
 CREATE TEMPORARY TABLE itinerary_expense_index_contract AS
     SELECT 'itinerary_expense' AS table_name, 'PRIMARY' AS index_name, 0 AS non_unique, 'id' AS columns_expected
@@ -119,8 +130,19 @@ CREATE TEMPORARY TABLE itinerary_expense_schema_before AS
                 LEFT JOIN information_schema.check_constraints actual_check
                   ON actual_check.constraint_schema = DATABASE()
                  AND actual_check.constraint_name = check_expected.constraint_name
+                JOIN itinerary_expense_check_literals literal_expected
+                  ON literal_expected.constraint_name = check_expected.constraint_name
                 WHERE check_expected.table_name = expected.table_name
                   AND (actual_check.constraint_name IS NULL
+                    OR CAST(CONCAT_WS('|',
+                        REGEXP_SUBSTR(CONVERT(REPLACE(actual_check.check_clause, CONCAT(CHAR(92), CHAR(39)), CHAR(39)) USING utf8mb4), '''[^'']*''', 1, 1),
+                        REGEXP_SUBSTR(CONVERT(REPLACE(actual_check.check_clause, CONCAT(CHAR(92), CHAR(39)), CHAR(39)) USING utf8mb4), '''[^'']*''', 1, 2),
+                        REGEXP_SUBSTR(CONVERT(REPLACE(actual_check.check_clause, CONCAT(CHAR(92), CHAR(39)), CHAR(39)) USING utf8mb4), '''[^'']*''', 1, 3),
+                        REGEXP_SUBSTR(CONVERT(REPLACE(actual_check.check_clause, CONCAT(CHAR(92), CHAR(39)), CHAR(39)) USING utf8mb4), '''[^'']*''', 1, 4),
+                        REGEXP_SUBSTR(CONVERT(REPLACE(actual_check.check_clause, CONCAT(CHAR(92), CHAR(39)), CHAR(39)) USING utf8mb4), '''[^'']*''', 1, 5),
+                        REGEXP_SUBSTR(CONVERT(REPLACE(actual_check.check_clause, CONCAT(CHAR(92), CHAR(39)), CHAR(39)) USING utf8mb4), '''[^'']*''', 1, 6)
+                    ) AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_bin
+                      <> CONVERT(literal_expected.literals USING utf8mb4) COLLATE utf8mb4_bin
                     OR BINARY REGEXP_REPLACE(
                         REPLACE(REPLACE(REPLACE(REPLACE(actual_check.check_clause, '_ascii', ''), '_utf8mb4', ''), '_utf8mb3', ''), CHAR(92), ''),
                         '[[:space:]()`'']', ''
@@ -259,4 +281,5 @@ DROP TEMPORARY TABLE itinerary_expense_schema_before;
 DROP TEMPORARY TABLE itinerary_expense_fk_contract;
 DROP TEMPORARY TABLE itinerary_expense_index_contract;
 DROP TEMPORARY TABLE itinerary_expense_check_contract;
+DROP TEMPORARY TABLE itinerary_expense_check_literals;
 DROP TEMPORARY TABLE itinerary_expense_schema_contract;

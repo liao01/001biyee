@@ -61,6 +61,27 @@ class ItineraryExpensesMigrationTests(unittest.TestCase):
             self.assertIn("schema_drift_before_count\t1", self.migrate(mysql, schema, apply=True))
             self.assertIn("schema_drift_before_count\t0", self.migrate(mysql, schema, apply=False))
 
+    def test_visibility_check_whitespace_in_literals_is_not_normalized(self):
+        for invalid_value in ("SHA RED", "SHARED "):
+            with self.subTest(invalid_value=invalid_value):
+                with temporary_schema(ITINERARY_EXPENSES_MIGRATION) as (mysql, schema):
+                    self.target(mysql, schema)
+                    self.migrate(mysql, schema, apply=True)
+                    mysql.execute(
+                        "INSERT INTO member(id) VALUES (42);"
+                        "INSERT INTO itinerary(id,owner_member_id,title,start_date,end_date,time_zone,base_currency,status,version) "
+                        "VALUES (100,42,'IT-TEST-#22','2026-01-01','2026-01-01','UTC','CNY','DRAFT',1);"
+                        "INSERT INTO itinerary_expense(id,itinerary_id,expense_type,category,visibility,description,amount,currency,paid_by_member_id,created_at) "
+                        "VALUES (22,100,'ACTUAL','FOOD','PERSONAL','IT-TEST-#22',1.00,'CNY',42,NOW(3));"
+                        "ALTER TABLE itinerary_expense DROP CHECK chk_itinerary_expense_visibility;"
+                        f"ALTER TABLE itinerary_expense ADD CONSTRAINT chk_itinerary_expense_visibility CHECK (visibility IN ('PERSONAL', '{invalid_value}'));",
+                        database=schema,
+                    )
+                    self.assertIn("schema_drift_before_count\t1", self.migrate(mysql, schema, apply=False))
+                    with self.assertRaisesRegex(RuntimeError, "non-empty itinerary expense schema has drift"):
+                        self.migrate(mysql, schema, apply=True)
+                    self.assertEqual("1", mysql.scalar(schema, "SELECT COUNT(*) FROM itinerary_expense WHERE id=22"))
+
     def test_same_name_wrong_foreign_key_action_is_detected_and_nonempty_data_preserved(self):
         with temporary_schema(ITINERARY_EXPENSES_MIGRATION) as (mysql, schema):
             self.target(mysql, schema)

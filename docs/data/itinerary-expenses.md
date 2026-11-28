@@ -8,7 +8,7 @@ MySQL 的 `itinerary_expense` 保存不可覆盖的费用及更正记录。新�
 
 `itinerary_expense_share` 保存每笔共同费用的成员份额。服务端按会员 ID 排序等额分到分并分配余数。变更后保留每个版本原有的份额。`itinerary_expense_command` 保存命令 UUID、操作者、行程、请求摘要和结果 ID，三个表在同一事务内写入。
 
-类别、种类和可见范围由 [ExpenseModels.java](../../business/src/main/java/com/jiawa/lyw/itineraryexpense/domain/ExpenseModels.java) 定义。页面使用服务端返回的标签和当前可登记的费用种类。分类汇总分开计算币种、费用种类及可见范围，结算建议仅使用实际共同费用，并按币种独立计算。新写入使用当前行程基础币种。变更基础币种后，历史金额和币种保持不变，汇总不会折算。结算建议只供成员线下核对。
+类别、种类和可见范围由 [ExpenseModels.java](../../business/src/main/java/com/jiawa/lyw/itineraryexpense/domain/ExpenseModels.java) 定义。页面使用服务端返回的标签和当前可登记的费用种类。分类汇总分开计算币种、费用种类及可见范围。结算建议仅使用当前用户可见的实际共同费用，由每笔费用的参与者向付款人的份额产生，按币种和双方合并、双向抵消，不跨第三人压缩。新写入使用当前行程基础币种。变更基础币种后，历史金额和币种保持不变，汇总不会折算。结算建议只供成员线下核对。
 
 ## 权限与事务
 
