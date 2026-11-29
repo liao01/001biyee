@@ -8,6 +8,8 @@ import { itineraryPlanningHttpKey } from '../itinerary-planning/itineraryPlannin
 import { itineraryMapHttpKey } from '../itinerary-map/itineraryMapHttp.js'
 import { bookingReferenceHttpKey } from '../itinerary-booking-reference/bookingReferenceHttp.js'
 import { itineraryCollaborationHttpKey } from '../itinerary-collaboration/itineraryCollaborationHttp.js'
+import { itineraryExpenseHttp, itineraryExpenseHttpKey } from '../itinerary-expense/itineraryExpenseHttp.js'
+import { itineraryExecutionHttp } from '../itinerary-execution/itineraryExecutionHttp.js'
 import store from '../../store/index.js'
 
 const deferred = () => {
@@ -27,7 +29,7 @@ const detail = () => ({
   ] }, { id: '31', date: '2026-09-02', items: [] }],
 })
 
-const mountEditor = async (api, planningApi = null, mapApi = null, bookingReferenceApi = null, collaborationApi = null) => {
+const mountEditor = async (api, planningApi = null, mapApi = null, bookingReferenceApi = null, collaborationApi = null, expenseApi = null) => {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/itineraries/:itineraryId', component: ItineraryEditor },
     { path: '/itineraries', component: { template: '<div />' } },
@@ -43,6 +45,7 @@ const mountEditor = async (api, planningApi = null, mapApi = null, bookingRefere
       ...(mapApi ? { [itineraryMapHttpKey]: mapApi } : {}),
       ...(bookingReferenceApi ? { [bookingReferenceHttpKey]: bookingReferenceApi } : {}),
       ...(collaborationApi ? { [itineraryCollaborationHttpKey]: collaborationApi } : {}),
+      ...(expenseApi ? { [itineraryExpenseHttpKey]: expenseApi } : {}),
     } },
   })
   await flushPromises()
@@ -50,6 +53,148 @@ const mountEditor = async (api, planningApi = null, mapApi = null, bookingRefere
 }
 
 describe('行程编辑器页面', () => {
+  it('保存含费用的到访后，同屏预算面板重新显示最新费用', async () => {
+    store.commit('setMember', { id: '1', name: '负责人' })
+    const initial = { ...detail(), status: 'IN_PROGRESS' }
+    const expenseOverview = (amount) => ({
+      baseCurrency: 'CNY', writableTypes: ['ACTUAL'],
+      types: [{ value: 'ACTUAL', label: '实际' }],
+      categories: [{ value: 'FOOD', label: '餐饮' }],
+      visibilities: [{ value: 'PERSONAL', label: '个人' }],
+      participants: [], entries: [], settlements: [],
+      totals: amount ? [{ currency: 'CNY', type: 'ACTUAL', category: 'FOOD', visibility: 'PERSONAL', amount }] : [],
+    })
+    const expenseApi = { overview: vi.fn().mockResolvedValueOnce(expenseOverview(null))
+      .mockResolvedValue(expenseOverview('24.50')) }
+    const metadataSpy = vi.spyOn(itineraryExpenseHttp, 'overview').mockResolvedValue(expenseOverview(null))
+    const overviewSpy = vi.spyOn(itineraryExecutionHttp, 'overview')
+      .mockResolvedValue({ planned: [], visits: [], inProgress: true })
+    const createSpy = vi.spyOn(itineraryExecutionHttp, 'create').mockResolvedValue({ id: '400' })
+    const collaborationApi = { listMembers: vi.fn().mockResolvedValue([
+      { memberId: '1', displayName: '负责人', owner: true, state: 'ACTIVE', role: null },
+    ]) }
+    const wrapper = await mountEditor({ get: vi.fn().mockResolvedValue(initial) }, null, null, null, collaborationApi, expenseApi)
+    try {
+      const buttons = () => wrapper.findAll('button')
+      await buttons().find(button => button.text() === '预算与费用').trigger('click')
+      await buttons().find(button => button.text() === '旅行执行').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('#itinerary-expense-workspace').text()).toContain('还没有费用记录')
+      await wrapper.get('#expense-amount').setValue('12.00')
+      await wrapper.get('#execution-place').setValue('西湖')
+      await wrapper.get('#execution-visited').setValue('2026-10-01T10:00')
+      await wrapper.get('form[aria-label="记录实际到访"]').trigger('submit')
+      await flushPromises()
+      expect(expenseApi.overview).toHaveBeenCalledTimes(1)
+      await wrapper.get('#execution-place').setValue('西湖')
+      await wrapper.get('#execution-visited').setValue('2026-10-01T10:00')
+      await wrapper.get('#itinerary-execution-workspace input[type="checkbox"]').setValue(true)
+      await wrapper.get('#execution-cost').setValue('24.50')
+      await wrapper.get('form[aria-label="记录实际到访"]').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('#itinerary-expense-workspace').text()).toContain('24.50 CNY')
+      expect(wrapper.get('#expense-amount').element.value).toBe('12.00')
+    } finally {
+      wrapper.unmount()
+      store.commit('clearMember')
+      metadataSpy.mockRestore()
+      overviewSpy.mockRestore()
+      createSpy.mockRestore()
+    }
+  })
+
+  it('多次保存到访后，较晚返回的旧费用请求不能覆盖最新汇总', async () => {
+    store.commit('setMember', { id: '1', name: '负责人' })
+    const initial = { ...detail(), status: 'IN_PROGRESS' }
+    const overview = (amount) => ({
+      baseCurrency: 'CNY', writableTypes: ['ACTUAL'], participants: [], entries: [], settlements: [],
+      types: [{ value: 'ACTUAL', label: '实际' }], categories: [{ value: 'FOOD', label: '餐饮' }],
+      visibilities: [{ value: 'PERSONAL', label: '个人' }],
+      totals: [{ currency: 'CNY', type: 'ACTUAL', category: 'FOOD', visibility: 'PERSONAL', amount }],
+    })
+    const oldRead = deferred()
+    const newRead = deferred()
+    const expenseApi = { overview: vi.fn().mockResolvedValueOnce(overview('0.00'))
+      .mockReturnValueOnce(oldRead.promise).mockReturnValueOnce(newRead.promise) }
+    const metadataSpy = vi.spyOn(itineraryExpenseHttp, 'overview').mockResolvedValue(overview('0.00'))
+    const overviewSpy = vi.spyOn(itineraryExecutionHttp, 'overview')
+      .mockResolvedValue({ planned: [], visits: [], inProgress: true })
+    const createSpy = vi.spyOn(itineraryExecutionHttp, 'create').mockResolvedValue({ id: '400' })
+    const collaborationApi = { listMembers: vi.fn().mockResolvedValue([
+      { memberId: '1', displayName: '负责人', owner: true, state: 'ACTIVE', role: null },
+    ]) }
+    const wrapper = await mountEditor({ get: vi.fn().mockResolvedValue(initial) }, null, null, null, collaborationApi, expenseApi)
+    try {
+      const buttons = () => wrapper.findAll('button')
+      await buttons().find(button => button.text() === '预算与费用').trigger('click')
+      await buttons().find(button => button.text() === '旅行执行').trigger('click')
+      await flushPromises()
+      for (const amount of ['10.00', '20.00']) {
+        await wrapper.get('#execution-place').setValue('西湖')
+        await wrapper.get('#execution-visited').setValue('2026-10-01T10:00')
+        await wrapper.get('#itinerary-execution-workspace input[type="checkbox"]').setValue(true)
+        await wrapper.get('#execution-cost').setValue(amount)
+        await wrapper.get('form[aria-label="记录实际到访"]').trigger('submit')
+        await flushPromises()
+      }
+      newRead.resolve(overview('30.00'))
+      await flushPromises()
+      oldRead.resolve(overview('10.00'))
+      await flushPromises()
+      expect(wrapper.get('#itinerary-expense-workspace').text()).toContain('30.00 CNY')
+      expect(wrapper.get('#itinerary-expense-workspace').text()).not.toContain('10.00 CNY')
+    } finally {
+      wrapper.unmount()
+      store.commit('clearMember')
+      metadataSpy.mockRestore()
+      overviewSpy.mockRestore()
+      createSpy.mockRestore()
+    }
+  })
+
+  it('到访费用保存中不能收起执行面板，成功后预算得到刷新', async () => {
+    store.commit('setMember', { id: '1', name: '负责人' })
+    const initial = { ...detail(), status: 'IN_PROGRESS' }
+    const expenses = (amount) => ({
+      baseCurrency: 'CNY', writableTypes: ['ACTUAL'], participants: [], entries: [], settlements: [],
+      types: [{ value: 'ACTUAL', label: '实际' }], categories: [{ value: 'FOOD', label: '餐饮' }],
+      visibilities: [{ value: 'PERSONAL', label: '个人' }],
+      totals: [{ currency: 'CNY', type: 'ACTUAL', category: 'FOOD', visibility: 'PERSONAL', amount }],
+    })
+    const expenseApi = { overview: vi.fn().mockResolvedValueOnce(expenses('0.00')).mockResolvedValue(expenses('24.50')) }
+    const metadataSpy = vi.spyOn(itineraryExpenseHttp, 'overview').mockResolvedValue(expenses('0.00'))
+    const overviewSpy = vi.spyOn(itineraryExecutionHttp, 'overview')
+      .mockResolvedValue({ planned: [], visits: [], inProgress: true })
+    const request = deferred()
+    const createSpy = vi.spyOn(itineraryExecutionHttp, 'create').mockReturnValue(request.promise)
+    const collaborationApi = { listMembers: vi.fn().mockResolvedValue([
+      { memberId: '1', displayName: '负责人', owner: true, state: 'ACTIVE', role: null },
+    ]) }
+    const wrapper = await mountEditor({ get: vi.fn().mockResolvedValue(initial) }, null, null, null, collaborationApi, expenseApi)
+    try {
+      const button = label => wrapper.findAll('button').find(item => item.text() === label)
+      await button('预算与费用').trigger('click')
+      await button('旅行执行').trigger('click')
+      await flushPromises()
+      await wrapper.get('#execution-place').setValue('西湖')
+      await wrapper.get('#execution-visited').setValue('2026-10-01T10:00')
+      await wrapper.get('#itinerary-execution-workspace input[type="checkbox"]').setValue(true)
+      await wrapper.get('#execution-cost').setValue('24.50')
+      await wrapper.get('form[aria-label="记录实际到访"]').trigger('submit')
+      expect(button('旅行执行').element.disabled).toBe(true)
+      expect(wrapper.get('form[aria-label="基本信息"] button[type="submit"]').element.disabled).toBe(true)
+      request.resolve({ id: '400' })
+      await flushPromises()
+      expect(wrapper.get('#itinerary-expense-workspace').text()).toContain('24.50 CNY')
+      expect(button('旅行执行').element.disabled).toBe(false)
+    } finally {
+      wrapper.unmount()
+      store.commit('clearMember')
+      metadataSpy.mockRestore()
+      overviewSpy.mockRestore()
+      createSpy.mockRestore()
+    }
+  })
   it('按日期展示条目，键盘按钮可排序且焦点不丢失', async () => {
     const api = {
       get: vi.fn().mockResolvedValue(detail()),

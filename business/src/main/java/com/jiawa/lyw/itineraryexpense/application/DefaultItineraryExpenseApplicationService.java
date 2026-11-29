@@ -26,6 +26,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 public class DefaultItineraryExpenseApplicationService implements ItineraryExpenseApplicationService {
     private final ItineraryFinancialAccessApplicationService access;
@@ -52,6 +54,23 @@ public class DefaultItineraryExpenseApplicationService implements ItineraryExpen
         return new View(overview, context.baseCurrency().getCurrencyCode(),
                 context.editable() ? allowedTypes(context.status()) : List.of(),
                 participants(actorMemberId, itineraryId));
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Map<Long, Entry> visibleCurrent(long actorMemberId, long itineraryId, Set<Long> originalIds) {
+        access.requireExpenseRead(actorMemberId, itineraryId);
+        var result = new HashMap<Long, Entry>();
+        for (Entry current : repository.visibleActive(itineraryId, actorMemberId)) {
+            Entry ancestor = current;
+            var visited = new HashSet<Long>();
+            while (ancestor != null && visited.add(ancestor.id())) {
+                if (originalIds.contains(ancestor.id())) result.put(ancestor.id(), current);
+                ancestor = ancestor.replacesExpenseId() == null ? null
+                        : repository.byId(itineraryId, ancestor.replacesExpenseId()).orElse(null);
+            }
+        }
+        return Map.copyOf(result);
     }
 
     @Override

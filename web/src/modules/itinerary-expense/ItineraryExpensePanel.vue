@@ -10,7 +10,7 @@
     <p v-if="loading" role="status">正在读取行程费用…</p>
     <div v-if="loadError" role="alert">
       <p>{{ loadError }}</p>
-      <button type="button" class="travel-secondary-button" @click="load">重新读取</button>
+      <button type="button" class="travel-secondary-button" @click="load(true)">重新读取</button>
     </div>
     <p v-if="notice" role="status">{{ notice }}</p>
 
@@ -89,6 +89,9 @@
           <a v-if="amountInvalid" href="#expense-amount">检查金额</a>
           <a v-if="participantsInvalid" href="#expense-participants">选择参与成员</a>
         </div>
+        <p v-if="pendingCurrency && pendingCurrency !== overview.baseCurrency" role="status">
+          上次提交结果尚未确认。重试相同费用将继续使用 {{ pendingCurrency }}，修改费用内容后将使用 {{ overview.baseCurrency }}。
+        </p>
         <fieldset class="expense-form-fields" :disabled="saving || disabled">
           <legend class="expense-sr-only">费用信息</legend>
           <div class="expense-panel-grid">
@@ -109,7 +112,7 @@
               <select id="expense-visibility" v-model="draft.visibility" required aria-describedby="expense-visibility-help">
                 <option v-for="visibility in overview.visibilities" :key="visibility.value" :value="visibility.value">{{ visibility.label }}</option>
               </select>
-              <small id="expense-visibility-help">{{ shared ? '当前行程成员可见。' : '仅你本人可见。' }}</small>
+              <small id="expense-visibility-help">{{ shared ? '仅付款人与参与分摊的行程成员可见。' : '仅你本人可见。' }}</small>
             </div>
             <div class="itinerary-field">
               <label for="expense-amount">金额（{{ overview.baseCurrency }}）</label>
@@ -144,7 +147,7 @@
 </template>
 
 <script setup>
-import { computed, inject, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { itineraryExpenseHttp, itineraryExpenseHttpKey } from './itineraryExpenseHttp.js'
 
 const props = defineProps({
@@ -173,7 +176,11 @@ const history = ref([])
 const errorSummary = ref(null)
 const formHeading = ref(null)
 const draft = reactive({ type: '', category: '', visibility: '', amount: '', description: '', participantMemberIds: [] })
+const pendingCurrency = ref(null)
 let pendingCommand = null
+let loadVersion = 0
+let active = true
+let initialized = false
 
 const writable = computed(() => Boolean(overview.value?.writableTypes.length))
 const writableTypes = computed(() =>
@@ -193,24 +200,31 @@ const resetDraft = () => {
     amount: '', description: '', participantMemberIds: [] })
   correctionId.value = null
   pendingCommand = null
+  pendingCurrency.value = null
   writeError.value = ''
   amountInvalid.value = false
   participantsInvalid.value = false
 }
 
-const load = async () => {
+const load = async (preserveDraft = false) => {
+  const version = ++loadVersion
   loading.value = true
   loadError.value = ''
   try {
-    overview.value = await api.overview(props.itineraryId)
-    resetDraft()
+    const result = await api.overview(props.itineraryId)
+    if (!active || version !== loadVersion) return
+    overview.value = result
+    if (!preserveDraft || !initialized) resetDraft()
+    initialized = true
   } catch (error) {
-    overview.value = null
+    if (!active || version !== loadVersion) return
+    if (error.status === 401 || error.status === 404) overview.value = null
     loadError.value = error.message || '暂时无法读取行程费用。'
   } finally {
-    loading.value = false
+    if (active && version === loadVersion) loading.value = false
   }
 }
+defineExpose({ refresh: () => load(true) })
 
 const startCorrection = async (entry) => {
   resetDraft()
@@ -244,8 +258,11 @@ const submit = async () => {
   const payload = { type: draft.type, category: draft.category, visibility: draft.visibility,
     description: draft.description, amount: draft.amount, currency: overview.value.baseCurrency,
     participantMemberIds: shared.value ? [...draft.participantMemberIds].sort() : [] }
-  const key = JSON.stringify([correctionId.value, payload])
-  if (pendingCommand?.key !== key) pendingCommand = { key, command: { ...payload, commandId: crypto.randomUUID() } }
+  const key = JSON.stringify([correctionId.value, { ...payload, currency: undefined }])
+  if (pendingCommand?.key !== key) {
+    pendingCommand = { key, command: { ...payload, commandId: crypto.randomUUID() } }
+    pendingCurrency.value = payload.currency
+  }
   saving.value = true
   try {
     if (correctionId.value) await api.correct(props.itineraryId, correctionId.value, pendingCommand.command)
@@ -254,7 +271,7 @@ const submit = async () => {
     historyFor.value = null
     await load()
   } catch (error) {
-    if (error.status === 401 || error.status === 404) await load()
+    if (error.status === 401 || error.status === 404) await load(true)
     await reportError(error.message || '保存失败，请重试。')
   } finally {
     saving.value = false
@@ -279,7 +296,8 @@ const toggleHistory = async (entryId) => {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
+onUnmounted(() => { active = false; loadVersion++ })
 </script>
 
 <style scoped>

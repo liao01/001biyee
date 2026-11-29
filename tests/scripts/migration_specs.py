@@ -60,3 +60,9 @@ ITINERARY_EXPENSES_MIGRATION = MigrationSpec(
     apply_variable="apply_itinerary_expenses_migration",
     schema_prefix="lyw_itinerary_expenses_migration_test",
 )
+
+ITINERARY_EXECUTION_MIGRATION = MigrationSpec(
+    name="itinerary_execution",
+    apply_variable="apply_itinerary_execution_migration",
+    schema_prefix="lyw_itinerary_execution_migration_test",
+)

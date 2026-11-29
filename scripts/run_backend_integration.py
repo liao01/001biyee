@@ -13,6 +13,7 @@ CONTAINER_INTEGRATION_TESTS = (
     "com.jiawa.lyw.itinerary.api.ItineraryHttpIT",
     "com.jiawa.lyw.itinerarycollaboration.api.ItineraryCollaborationHttpIT",
     "com.jiawa.lyw.itineraryexpense.api.ItineraryExpenseHttpIT",
+    "com.jiawa.lyw.itineraryexecution.api.ItineraryExecutionHttpIT",
     "com.jiawa.lyw.bookingreference.api.BookingReferenceHttpIT",
     "com.jiawa.lyw.itinerarymap.api.ItineraryMapHttpIT",
     "com.jiawa.lyw.itinerarymap.infrastructure.RedisRouteReferenceCacheIT",
