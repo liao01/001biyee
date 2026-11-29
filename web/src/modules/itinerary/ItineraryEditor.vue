@@ -67,9 +67,11 @@
         :status="editor.state.snapshot.status"
         :disabled="mutationsDisabled"
         @close="executionOpen = false"
+        @expense-changed="expensePanel?.refresh()"
       />
       <ItineraryExpensePanel
         v-if="expenseOpen"
+        ref="expensePanel"
         id="itinerary-expense-workspace"
         :key="`${editor.state.snapshot.id}:${currentMemberId}:${editor.state.snapshot.version}`"
         :itinerary-id="editor.state.snapshot.id"
@@ -273,6 +275,7 @@ const bookingReferenceBusy = ref(false)
 const publicationBusy = ref(false)
 const collaborationOpen = ref(false)
 const expenseOpen = ref(false)
+const expensePanel = ref(null)
 const executionOpen = ref(false)
 const collaborationAccess = ref({ known: false, canEdit: false, isOwner: false })
 const placePickerItem = ref(null)

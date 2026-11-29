@@ -89,7 +89,7 @@ const props = defineProps({
   api: { type: Object, default: () => itineraryExecutionHttp },
   expenseApi: { type: Object, default: () => itineraryExpenseHttp },
 })
-defineEmits(['close'])
+const emit = defineEmits(['close', 'expense-changed'])
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -157,8 +157,10 @@ const submit = async () => {
     pending = { key, command: { ...visit, commandId, expense } }
   }
   saving.value = true
+  const command = pending.command
   try {
-    await props.api.create(itineraryId, pending.command)
+    await props.api.create(itineraryId, command)
+    if (active && itineraryId === props.itineraryId && command.expense) emit('expense-changed')
     if (!active || itineraryId !== props.itineraryId || status !== props.status) return
     pending = null
     Object.assign(draft, { plannedItemId: '', placeName: '', visitedAt: '', experience: '', cost: '' })

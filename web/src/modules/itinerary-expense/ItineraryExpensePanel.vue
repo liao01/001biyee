@@ -10,7 +10,7 @@
     <p v-if="loading" role="status">正在读取行程费用…</p>
     <div v-if="loadError" role="alert">
       <p>{{ loadError }}</p>
-      <button type="button" class="travel-secondary-button" @click="load">重新读取</button>
+      <button type="button" class="travel-secondary-button" @click="load()">重新读取</button>
     </div>
     <p v-if="notice" role="status">{{ notice }}</p>
 
@@ -144,7 +144,7 @@
 </template>
 
 <script setup>
-import { computed, inject, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { itineraryExpenseHttp, itineraryExpenseHttpKey } from './itineraryExpenseHttp.js'
 
 const props = defineProps({
@@ -174,6 +174,8 @@ const errorSummary = ref(null)
 const formHeading = ref(null)
 const draft = reactive({ type: '', category: '', visibility: '', amount: '', description: '', participantMemberIds: [] })
 let pendingCommand = null
+let loadVersion = 0
+let active = true
 
 const writable = computed(() => Boolean(overview.value?.writableTypes.length))
 const writableTypes = computed(() =>
@@ -198,19 +200,25 @@ const resetDraft = () => {
   participantsInvalid.value = false
 }
 
-const load = async () => {
+const load = async (preserveDraft = false) => {
+  const version = ++loadVersion
   loading.value = true
   loadError.value = ''
   try {
-    overview.value = await api.overview(props.itineraryId)
-    resetDraft()
+    const result = await api.overview(props.itineraryId)
+    if (!active || version !== loadVersion) return
+    const hadOverview = Boolean(overview.value)
+    overview.value = result
+    if (!preserveDraft || !hadOverview) resetDraft()
   } catch (error) {
+    if (!active || version !== loadVersion) return
     overview.value = null
     loadError.value = error.message || '暂时无法读取行程费用。'
   } finally {
-    loading.value = false
+    if (active && version === loadVersion) loading.value = false
   }
 }
+defineExpose({ refresh: () => load(true) })
 
 const startCorrection = async (entry) => {
   resetDraft()
@@ -279,7 +287,8 @@ const toggleHistory = async (entryId) => {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
+onUnmounted(() => { active = false; loadVersion++ })
 </script>
 
 <style scoped>
