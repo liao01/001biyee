@@ -89,7 +89,7 @@ const props = defineProps({
   api: { type: Object, default: () => itineraryExecutionHttp },
   expenseApi: { type: Object, default: () => itineraryExpenseHttp },
 })
-const emit = defineEmits(['close', 'expense-changed'])
+const emit = defineEmits(['close', 'expense-changed', 'saving-change'])
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -157,6 +157,7 @@ const submit = async () => {
     pending = { key, command: { ...visit, commandId, expense } }
   }
   saving.value = true
+  emit('saving-change', true)
   const command = pending.command
   try {
     await props.api.create(itineraryId, command)
@@ -171,6 +172,7 @@ const submit = async () => {
     if (active && itineraryId === props.itineraryId && status === props.status) error.value = failure.message || '保存失败，请重试。'
   } finally {
     saving.value = false
+    emit('saving-change', false)
   }
 }
 watch(() => [props.itineraryId, props.status], () => {

@@ -44,6 +44,7 @@
             @click="expenseOpen = !expenseOpen">预算与费用</button>
           <button class="travel-secondary-button" type="button"
             :aria-expanded="executionOpen" aria-controls="itinerary-execution-workspace"
+            :disabled="executionBusy"
             @click="executionOpen = !executionOpen">旅行执行</button>
           <span :class="['itinerary-status', `itinerary-status--${editor.state.snapshot.status.toLowerCase()}`]">{{ statusLabel(editor.state.snapshot.status) }}</span>
           <span role="status" aria-live="polite" aria-atomic="true">{{ saveLabel }}</span>
@@ -68,6 +69,7 @@
         :disabled="mutationsDisabled"
         @close="executionOpen = false"
         @expense-changed="expensePanel?.refresh()"
+        @saving-change="executionBusy = $event"
       />
       <ItineraryExpensePanel
         v-if="expenseOpen"
@@ -277,6 +279,7 @@ const collaborationOpen = ref(false)
 const expenseOpen = ref(false)
 const expensePanel = ref(null)
 const executionOpen = ref(false)
+const executionBusy = ref(false)
 const collaborationAccess = ref({ known: false, canEdit: false, isOwner: false })
 const placePickerItem = ref(null)
 const placeSaving = ref(false)
@@ -290,7 +293,7 @@ const statusLabel = (status) => labels[status] || status
 const totalItems = computed(() => editor.value?.state.snapshot.days.reduce((sum, day) => sum + day.items.length, 0) || 0)
 const currentMemberId = computed(() => String(store.state.member?.id || ''))
 const collaborationReadOnly = computed(() => collaborationAccess.value.known && !collaborationAccess.value.canEdit)
-const mutationsDisabled = computed(() => collaborationReadOnly.value || planningBusy.value || bookingReferenceBusy.value || publicationBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
+const mutationsDisabled = computed(() => collaborationReadOnly.value || planningBusy.value || bookingReferenceBusy.value || publicationBusy.value || executionBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
 const saveLabel = computed(() => refreshing.value ? '正在同步…' : ({ idle: '尚无更改', saving: '保存中…', saved: '已保存', error: '保存失败', conflict: '存在版本冲突' }[editor.value?.state.status] || ''))
 const operationErrorTitle = computed(() => {
   if (editor.value?.state.status === 'conflict') return '行程已在其他位置更新'
