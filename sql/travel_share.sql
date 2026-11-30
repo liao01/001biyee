@@ -618,6 +618,56 @@ CREATE TABLE `itinerary_execution_record` (
   CONSTRAINT `chk_execution_request_hash` CHECK (`request_hash` REGEXP '^[0-9a-f]{64}$')
 ) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE `itinerary_travelogue_draft` (
+  `id` bigint NOT NULL,
+  `itinerary_id` bigint NOT NULL,
+  `author_id` bigint NOT NULL,
+  `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `content` mediumtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `run_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `model_name` varchar(128) COLLATE utf8mb4_unicode_ci NULL,
+  `version` bigint NOT NULL,
+  `post_id` bigint NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_travelogue_post` (`post_id`),
+  INDEX `idx_travelogue_owner` (`itinerary_id`, `author_id`, `id`),
+  CONSTRAINT `fk_travelogue_itinerary` FOREIGN KEY (`itinerary_id`) REFERENCES `itinerary` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_travelogue_author` FOREIGN KEY (`author_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_travelogue_post` FOREIGN KEY (`post_id`) REFERENCES `post` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_travelogue_version` CHECK (`version` >= 1)
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `itinerary_travelogue_source` (
+  `draft_id` bigint NOT NULL,
+  `visit_id` bigint NOT NULL,
+  `public_description` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
+  PRIMARY KEY (`draft_id`, `visit_id`),
+  CONSTRAINT `fk_travelogue_source_draft` FOREIGN KEY (`draft_id`) REFERENCES `itinerary_travelogue_draft` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `fk_travelogue_source_visit` FOREIGN KEY (`visit_id`) REFERENCES `itinerary_execution_record` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `itinerary_travelogue_command` (
+  `command_id` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `actor_member_id` bigint NOT NULL,
+  `itinerary_id` bigint NOT NULL,
+  `operation` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `request_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `draft_id` bigint NULL,
+  `post_id` bigint NULL,
+  `lease_token` char(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  `lease_until` datetime(3) NULL,
+  `result_title` varchar(255) COLLATE utf8mb4_unicode_ci NULL,
+  `result_content` mediumtext COLLATE utf8mb4_unicode_ci NULL,
+  `result_version` bigint NULL,
+  PRIMARY KEY (`command_id`),
+  CONSTRAINT `fk_travelogue_command_actor` FOREIGN KEY (`actor_member_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_travelogue_command_itinerary` FOREIGN KEY (`itinerary_id`) REFERENCES `itinerary` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_travelogue_command_draft` FOREIGN KEY (`draft_id`) REFERENCES `itinerary_travelogue_draft` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_travelogue_command_post` FOREIGN KEY (`post_id`) REFERENCES `post` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_travelogue_command_operation` CHECK (`operation` IN ('generate', 'publish', 'edit', 'cancel')),
+  CONSTRAINT `chk_travelogue_command_hash` CHECK (`request_hash` REGEXP '^[0-9a-f]{64}$')
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `itinerary_planning_request` (
   `id` bigint NOT NULL,
   `itinerary_id` bigint NOT NULL,

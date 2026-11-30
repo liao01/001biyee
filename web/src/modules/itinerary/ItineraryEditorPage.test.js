@@ -10,12 +10,14 @@ import { bookingReferenceHttpKey } from '../itinerary-booking-reference/bookingR
 import { itineraryCollaborationHttpKey } from '../itinerary-collaboration/itineraryCollaborationHttp.js'
 import { itineraryExpenseHttp, itineraryExpenseHttpKey } from '../itinerary-expense/itineraryExpenseHttp.js'
 import { itineraryExecutionHttp } from '../itinerary-execution/itineraryExecutionHttp.js'
+import { travelogueHttp } from '../itinerary-travelogue/travelogueHttp.js'
 import store from '../../store/index.js'
 
 const deferred = () => {
   let resolve
-  const promise = new Promise((yes) => { resolve = yes })
-  return { promise, resolve }
+  let reject
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
 }
 
 const detail = () => ({
@@ -53,6 +55,40 @@ const mountEditor = async (api, planningApi = null, mapApi = null, bookingRefere
 }
 
 describe('行程编辑器页面', () => {
+  it('生成游记期间不能收起面板，超时后收起重开仍以同一命令重试', async () => {
+    store.commit('setMember', { id: '1', name: '负责人' })
+    const request = deferred()
+    const draft = { id: '200', title: '游记', content: '正文', version: 1, postId: null }
+    const comparison = vi.spyOn(itineraryExecutionHttp, 'comparison').mockResolvedValue({ actual: [{ id: '300', localDate: '2026-09-01', placeName: '地点' }] })
+    const list = vi.spyOn(travelogueHttp, 'list').mockResolvedValue([])
+    const categories = vi.spyOn(travelogueHttp, 'categories').mockResolvedValue([])
+    const generate = vi.spyOn(travelogueHttp, 'generate').mockReturnValueOnce(request.promise).mockResolvedValue(draft)
+    const collaborationApi = { listMembers: vi.fn().mockResolvedValue([{ memberId: '1', displayName: '负责人', owner: true, state: 'ACTIVE', role: null }]), listPendingInvitations: vi.fn().mockResolvedValue([]), listNotifications: vi.fn().mockResolvedValue({ items: [], nextCursor: null }) }
+    const wrapper = await mountEditor({ get: vi.fn().mockResolvedValue({ ...detail(), status: 'COMPLETED' }) }, null, null, null, collaborationApi)
+    try {
+      const button = label => wrapper.findAll('button').find(item => item.text() === label)
+      await button('行程协作').trigger('click')
+      await flushPromises()
+      await button('AI 游记').trigger('click')
+      await flushPromises()
+      await wrapper.findComponent({ name: 'TraveloguePanel' }).get('input[type=checkbox]').setValue(true)
+      await wrapper.findComponent({ name: 'TraveloguePanel' }).get('textarea').setValue('公开描述')
+      await button('生成草稿').trigger('click')
+      expect(button('AI 游记').attributes('disabled')).toBeDefined()
+      await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1))
+      request.reject(new Error('网络超时'))
+      await flushPromises()
+      await button('AI 游记').trigger('click')
+      await button('AI 游记').trigger('click')
+      await button('生成草稿').trigger('click')
+      await flushPromises()
+      expect(generate).toHaveBeenCalledTimes(2)
+      expect(generate.mock.calls[1][1]).toEqual(generate.mock.calls[0][1])
+    } finally {
+      wrapper.unmount()
+      comparison.mockRestore(); list.mockRestore(); categories.mockRestore(); generate.mockRestore()
+    }
+  })
   it('保存含费用的到访后，同屏预算面板重新显示最新费用', async () => {
     store.commit('setMember', { id: '1', name: '负责人' })
     const initial = { ...detail(), status: 'IN_PROGRESS' }

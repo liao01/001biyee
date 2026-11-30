@@ -16,7 +16,7 @@ class ItineraryExecutionMigrationTests(unittest.TestCase):
         with temporary_schema(ITINERARY_EXECUTION_MIGRATION) as (mysql, schema):
             mysql.execute((ROOT / 'sql/travel_share.sql').read_text(encoding='utf-8'), database=schema)
             expected = mysql.execute('SHOW CREATE TABLE itinerary_execution_record', database=schema)
-            mysql.execute('DROP TABLE itinerary_execution_record', database=schema)
+            mysql.execute('DROP TABLE itinerary_travelogue_source, itinerary_execution_record', database=schema)
             self.migrate(mysql, schema)
             self.assertEqual('0', mysql.scalar(schema, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='itinerary_execution_record'"))
             self.migrate(mysql, schema, True)
