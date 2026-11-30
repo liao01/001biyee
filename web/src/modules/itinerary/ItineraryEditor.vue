@@ -46,7 +46,7 @@
             :aria-expanded="executionOpen" aria-controls="itinerary-execution-workspace"
             :disabled="executionBusy"
             @click="executionOpen = !executionOpen">旅行执行</button>
-          <button v-if="editor.state.snapshot.status === 'COMPLETED' && collaborationAccess.isOwner" type="button" class="travel-secondary-button" :aria-expanded="travelogueOpen" @click="travelogueOpen = !travelogueOpen">AI 游记</button>
+          <button v-if="editor.state.snapshot.status === 'COMPLETED' && collaborationAccess.isOwner" type="button" class="travel-secondary-button" :aria-expanded="travelogueOpen" :disabled="travelogueBusy" @click="toggleTravelogue">AI 游记</button>
           <span :class="['itinerary-status', `itinerary-status--${editor.state.snapshot.status.toLowerCase()}`]">{{ statusLabel(editor.state.snapshot.status) }}</span>
           <span role="status" aria-live="polite" aria-atomic="true">{{ saveLabel }}</span>
         </div>
@@ -61,7 +61,7 @@
         <button v-else class="travel-secondary-button" type="button" aria-label="重试保存" @click="retry">重试</button>
       </div>
 
-      <TraveloguePanel v-if="travelogueOpen && editor.state.snapshot.status === 'COMPLETED' && collaborationAccess.isOwner" :itinerary-id="String(editor.state.snapshot.id)" @close="travelogueOpen = false" />
+      <TraveloguePanel v-if="travelogueMounted && editor.state.snapshot.status === 'COMPLETED' && collaborationAccess.isOwner" v-show="travelogueOpen" :itinerary-id="String(editor.state.snapshot.id)" :member-id="currentMemberId" @busy="travelogueBusy = $event" @close="travelogueOpen = false" />
       <ItineraryExecutionPanel
         v-if="executionOpen"
         id="itinerary-execution-workspace"
@@ -282,6 +282,9 @@ const collaborationOpen = ref(false)
 const expenseOpen = ref(false)
 const expensePanel = ref(null)
 const travelogueOpen = ref(false)
+const travelogueMounted = ref(false)
+const travelogueBusy = ref(false)
+const toggleTravelogue = () => { if (!travelogueBusy.value) { travelogueMounted.value = true; travelogueOpen.value = !travelogueOpen.value } }
 const executionOpen = ref(false)
 const executionBusy = ref(false)
 const collaborationAccess = ref({ known: false, canEdit: false, isOwner: false })
@@ -297,7 +300,7 @@ const statusLabel = (status) => labels[status] || status
 const totalItems = computed(() => editor.value?.state.snapshot.days.reduce((sum, day) => sum + day.items.length, 0) || 0)
 const currentMemberId = computed(() => String(store.state.member?.id || ''))
 const collaborationReadOnly = computed(() => collaborationAccess.value.known && !collaborationAccess.value.canEdit)
-const mutationsDisabled = computed(() => collaborationReadOnly.value || planningBusy.value || bookingReferenceBusy.value || publicationBusy.value || executionBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
+const mutationsDisabled = computed(() => collaborationReadOnly.value || planningBusy.value || bookingReferenceBusy.value || publicationBusy.value || executionBusy.value || travelogueBusy.value || projectionError.value || refreshing.value || ['saving', 'error', 'conflict'].includes(editor.value?.state.status))
 const saveLabel = computed(() => refreshing.value ? '正在同步…' : ({ idle: '尚无更改', saving: '保存中…', saved: '已保存', error: '保存失败', conflict: '存在版本冲突' }[editor.value?.state.status] || ''))
 const operationErrorTitle = computed(() => {
   if (editor.value?.state.status === 'conflict') return '行程已在其他位置更新'

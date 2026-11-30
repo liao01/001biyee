@@ -15,6 +15,8 @@ export const createTravelogueHttp = (http = request) => {
   }
   return {
     list: id => send('get', root(id)),
+    commandStatus: (id, commandId) => send('get', `${root(id)}/commands/${encodeURIComponent(commandId)}`),
+    cancelCommand: (id, commandId) => send('post', `${root(id)}/commands/${encodeURIComponent(commandId)}/cancel`),
     generate: (id, data) => send('post', `${root(id)}/generate`, data),
     edit: (id, draft, data) => send('patch', `${root(id)}/${encodeURIComponent(draft)}`, data),
     publish: (id, draft, data) => send('post', `${root(id)}/${encodeURIComponent(draft)}/publish`, data),

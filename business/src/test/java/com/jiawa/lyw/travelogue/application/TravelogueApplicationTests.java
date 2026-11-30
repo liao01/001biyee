@@ -44,9 +44,9 @@ class TravelogueApplicationTests {
         assertEquals(selections, drafts.sources.get(draft.id()));
         assertEquals(draft.id(), service.generate(42, 10, generateId, selections).id());
         assertEquals(0, posts.posts.size());
-        var edited = service.edit(42, 10, draft.id(), 1, "旅行编辑", "亲自审阅的内容");
+        var edited = service.edit(42, 10, draft.id(), UUID.randomUUID(), 1, "旅行编辑", "亲自审阅的内容");
         assertEquals(2, edited.version());
-        assertThrows(IllegalStateException.class, () -> service.edit(42, 10, draft.id(), 1, "旧版本", "内容"));
+        assertThrows(IllegalStateException.class, () -> service.edit(42, 10, draft.id(), UUID.randomUUID(), 1, "旧版本", "内容"));
         assertThrows(IllegalArgumentException.class,
                 () -> service.publish(42, 10, draft.id(), UUID.randomUUID(), 2, false, "FOOD"));
         UUID publishId = UUID.randomUUID();

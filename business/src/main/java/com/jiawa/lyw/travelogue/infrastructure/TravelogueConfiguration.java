@@ -4,9 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jiawa.lyw.itinerary.application.ItineraryIdGenerator;
 import com.jiawa.lyw.itinerary.application.ItineraryOwnershipApplicationService;
 import com.jiawa.lyw.itineraryexecution.application.ItineraryExecutionApplicationService;
-import com.jiawa.lyw.mapper.PostMapper;
-import com.jiawa.lyw.service.PostCategoryService;
-import com.jiawa.lyw.service.TraveloguePostPublisher;
 import com.jiawa.lyw.travelogue.application.TravelogueApplication;
 import com.jiawa.lyw.travelogue.application.TravelogueGateway;
 import org.apache.ibatis.annotations.Mapper;
@@ -38,20 +35,20 @@ public class TravelogueConfiguration {
     }
 
     @Bean
-    TraveloguePostPublisher traveloguePostPublisher(PostMapper posts, PostCategoryService categories,
-                                                     ItineraryIdGenerator ids) {
-        return new TraveloguePostPublisher(posts, categories, ids::nextId);
-    }
-
-    @Bean
     TravelogueApplication travelogueApplication(TravelogueMapper mapper, TravelogueGateway gateway,
             ItineraryOwnershipApplicationService ownership, ItineraryExecutionApplicationService execution,
-            TraveloguePostPublisher publisher, ItineraryIdGenerator ids, ObjectMapper json) {
-        TravelogueApplication.Source source = (actor, itinerary) -> {
-            ownership.requireOwnership(actor, itinerary);
-            return execution.comparison(actor, itinerary);
+            TravelogueApplication.Publisher publisher, ItineraryIdGenerator ids, ObjectMapper json, org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        TravelogueApplication.Source source = new TravelogueApplication.Source() {
+            public com.jiawa.lyw.itineraryexecution.domain.ExecutionComparison.Result completed(long actor, long itinerary) {
+                ownership.requireOwnership(actor, itinerary);
+                return execution.comparison(actor, itinerary);
+            }
+            public long version(long actor, long itinerary) { return ownership.requireOwnership(actor, itinerary).version(); }
+            public void authorize(long actor, long itinerary) { ownership.requireOwnership(actor, itinerary); }
         };
+        var transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        transactions.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         return new TravelogueApplication(source, new MyBatisTravelogueRepository(mapper), gateway,
-                publisher::publish, ids::nextId, json);
+                publisher, ids::nextId, json, transactions);
     }
 }

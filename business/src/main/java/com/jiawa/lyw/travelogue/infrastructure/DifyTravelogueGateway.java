@@ -42,7 +42,7 @@ public final class DifyTravelogueGateway implements TravelogueGateway {
                 || baseUrl.getUserInfo() != null || baseUrl.getQuery() != null || baseUrl.getFragment() != null
                 || key == null || key.isBlank() || userHashKey == null || userHashKey.length() < 32
                 || connectTimeout == null || connectTimeout.isNegative() || connectTimeout.isZero()
-                || readTimeout == null || readTimeout.isNegative() || readTimeout.isZero()
+                || readTimeout == null || readTimeout.isNegative() || readTimeout.isZero() || readTimeout.compareTo(Duration.ofSeconds(240)) > 0
                 || maxResponseBytes < 1 || json == null) {
             throw new IllegalArgumentException("游记生成服务配置无效");
         }

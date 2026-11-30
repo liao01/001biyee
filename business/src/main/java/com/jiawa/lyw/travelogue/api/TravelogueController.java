@@ -28,6 +28,18 @@ public class TravelogueController {
         return ok(application.list(current.memberId(), itineraryId).stream().map(DraftResponse::from).toList());
     }
 
+    @GetMapping("/commands/{commandId}")
+    public ResponseEntity<CommonResp<TravelogueApplication.CommandStatus>> status(@PathVariable long itineraryId,
+            @PathVariable UUID commandId) {
+        return ok(application.status(current.memberId(), itineraryId, commandId));
+    }
+
+    @PostMapping("/commands/{commandId}/cancel")
+    public ResponseEntity<CommonResp<TravelogueApplication.CommandStatus>> cancel(@PathVariable long itineraryId,
+            @PathVariable UUID commandId) {
+        return ok(application.cancel(current.memberId(), itineraryId, commandId));
+    }
+
     @GetMapping("/{draftId}")
     public ResponseEntity<CommonResp<DraftResponse>> get(@PathVariable long itineraryId, @PathVariable long draftId) {
         return ok(DraftResponse.from(application.get(current.memberId(), itineraryId, draftId)));
@@ -44,7 +56,7 @@ public class TravelogueController {
     public ResponseEntity<CommonResp<DraftResponse>> edit(@PathVariable long itineraryId, @PathVariable long draftId,
             @RequestBody EditRequest request) {
         return ok(DraftResponse.from(application.edit(current.memberId(), itineraryId, draftId,
-                request.version(), request.title(), request.content())));
+                request.commandId(), request.version(), request.title(), request.content())));
     }
 
     @PostMapping("/{draftId}/publish")
@@ -59,7 +71,7 @@ public class TravelogueController {
     }
 
     public record GenerateRequest(UUID commandId, List<TravelogueInput.SelectedVisit> selected) { }
-    public record EditRequest(long version, String title, String content) { }
+    public record EditRequest(UUID commandId, long version, String title, String content) { }
     public record PublishRequest(UUID commandId, long version, boolean confirmed, String category) { }
     public record DraftResponse(String id, String itineraryId, String title, String content,
                                 String runId, String modelName, long version, String postId) {

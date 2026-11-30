@@ -41,7 +41,7 @@ class TravelogueRepositoryIT {
                 var command = new TravelogueApplication.StoredCommand(commandId, 42, 100, "generate",
                         "b".repeat(64), 200, null);
                 repository.reserve(command);
-                assertThrows(IllegalStateException.class, () -> repository.command(commandId));
+                assertEquals(true, repository.command(commandId).isEmpty());
                 repository.insert(new TravelogueDraft(200, 100, 42, "测试标题", "测试正文",
                         "test-run", "test-model", 1, null), List.of(new TravelogueInput.SelectedVisit(300, "测试经历")));
                 repository.record(command);
