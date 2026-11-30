@@ -46,6 +46,7 @@
             :aria-expanded="executionOpen" aria-controls="itinerary-execution-workspace"
             :disabled="executionBusy"
             @click="executionOpen = !executionOpen">旅行执行</button>
+          <button v-if="editor.state.snapshot.status === 'COMPLETED' && collaborationAccess.isOwner" type="button" class="travel-secondary-button" :aria-expanded="travelogueOpen" @click="travelogueOpen = !travelogueOpen">AI 游记</button>
           <span :class="['itinerary-status', `itinerary-status--${editor.state.snapshot.status.toLowerCase()}`]">{{ statusLabel(editor.state.snapshot.status) }}</span>
           <span role="status" aria-live="polite" aria-atomic="true">{{ saveLabel }}</span>
         </div>
@@ -60,6 +61,7 @@
         <button v-else class="travel-secondary-button" type="button" aria-label="重试保存" @click="retry">重试</button>
       </div>
 
+      <TraveloguePanel v-if="travelogueOpen && editor.state.snapshot.status === 'COMPLETED' && collaborationAccess.isOwner" :itinerary-id="String(editor.state.snapshot.id)" @close="travelogueOpen = false" />
       <ItineraryExecutionPanel
         v-if="executionOpen"
         id="itinerary-execution-workspace"
@@ -255,6 +257,7 @@ import { bookingReferenceHttp, bookingReferenceHttpKey } from '../itinerary-book
 import ItineraryCollaborationPanel from '../itinerary-collaboration/ItineraryCollaborationPanel.vue'
 import ItineraryExpensePanel from '../itinerary-expense/ItineraryExpensePanel.vue'
 import ItineraryExecutionPanel from '../itinerary-execution/ItineraryExecutionPanel.vue'
+import TraveloguePanel from '../itinerary-travelogue/TraveloguePanel.vue'
 import ItineraryPublicationPanel from './ItineraryPublicationPanel.vue'
 import store from '../../store/index.js'
 import './itinerary.css'
@@ -278,6 +281,7 @@ const publicationBusy = ref(false)
 const collaborationOpen = ref(false)
 const expenseOpen = ref(false)
 const expensePanel = ref(null)
+const travelogueOpen = ref(false)
 const executionOpen = ref(false)
 const executionBusy = ref(false)
 const collaborationAccess = ref({ known: false, canEdit: false, isOwner: false })
