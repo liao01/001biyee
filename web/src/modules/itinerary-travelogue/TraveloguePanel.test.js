@@ -212,4 +212,44 @@ describe('TraveloguePanel', () => {
     await flushPromises()
     expect(api.publish.mock.calls[0][2]).toMatchObject({ confirmed: true, version: 1, category: 'FOOD' })
   })
+  it.each(['edit', 'publish'])('requires explicit reload when completed %s races with another tab', async (kind) => {
+    const original = { id: '200', title: '原题', content: '原文', version: 1, postId: null }
+    const newer = { ...original, title: '另一页的新题', content: '另一页正文', version: 3 }
+    const api = { list: vi.fn().mockResolvedValueOnce([original]).mockResolvedValue([newer]), categories: vi.fn().mockResolvedValue([{ code: 'FOOD', name: '美食' }]), generate: vi.fn(), edit: vi.fn().mockRejectedValue(new Error('响应丢失')), publish: vi.fn().mockRejectedValue(new Error('响应丢失')), commandStatus: vi.fn().mockResolvedValue({ state: 'completed', draftId: '200' }) }
+    const executionApi = { comparison: vi.fn().mockResolvedValue({ actual: [] }) }
+    const wrapper = mount(TraveloguePanel, { props: { itineraryId: '100', memberId: '42', api, executionApi } })
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '原题').trigger('click')
+    if (kind === 'edit') await wrapper.get('input[maxlength="255"]').setValue('本页修改')
+    else { await wrapper.get('select').setValue('FOOD'); await wrapper.get('input[type=checkbox]').setValue(true) }
+    await wrapper.findAll('button').find(b => b.text() === (kind === 'edit' ? '保存修改' : '确认发布')).trigger('click')
+    await vi.waitFor(() => expect(api[kind]).toHaveBeenCalledTimes(1)); await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '检查草稿状态').trigger('click'); await flushPromises()
+    expect(wrapper.text()).toContain('版本')
+    expect(wrapper.get('input[maxlength="255"]').element.value).toBe(kind === 'edit' ? '本页修改' : '原题')
+    await wrapper.findAll('button').find(b => b.text() === '保存修改').trigger('click'); await flushPromises()
+    expect(api.edit).toHaveBeenCalledTimes(kind === 'edit' ? 1 : 0)
+    await wrapper.findAll('button').find(b => b.text() === '重新载入最新草稿').trigger('click')
+    expect(wrapper.get('input[maxlength="255"]').element.value).toBe('另一页的新题')
+    wrapper.unmount()
+  })
+  it('detects publication in another tab after replaying an old edit response', async () => {
+    const original = { id: '200', title: '原题', content: '原文', version: 1, postId: null }
+    const saved = { ...original, title: '本页修改', version: 2 }
+    const published = { ...saved, version: 3, postId: '400' }
+    const api = { list: vi.fn().mockResolvedValueOnce([original]).mockResolvedValue([published]), categories: vi.fn().mockResolvedValue([]), edit: vi.fn().mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValue(saved), generate: vi.fn(), publish: vi.fn() }
+    const wrapper = mount(TraveloguePanel, { props: { itineraryId: '100', memberId: '42', api, executionApi: { comparison: vi.fn().mockResolvedValue({ actual: [] }) } } })
+    await flushPromises(); await wrapper.findAll('button').find(b => b.text() === '原题').trigger('click')
+    await wrapper.get('input[maxlength="255"]').setValue('本页修改')
+    await wrapper.findAll('button').find(b => b.text() === '保存修改').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[role=alert]').exists()).toBe(true))
+    await wrapper.findAll('button').find(b => b.text() === '保存修改').trigger('click')
+    await vi.waitFor(() => expect(api.edit).toHaveBeenCalledTimes(2)); await flushPromises()
+    expect(wrapper.text()).toContain('版本')
+    await wrapper.findAll('button').find(b => b.text() === '重新载入最新草稿').trigger('click')
+    expect(wrapper.text()).toContain('帖子编号：400')
+    expect(wrapper.get('input[maxlength="255"]').element.disabled).toBe(true)
+    wrapper.unmount()
+  })
+
 })

@@ -4,6 +4,9 @@
     <p>选择实际到访并自行填写可公开的描述，生成后请检查和编辑，确认后才会发布。</p>
     <p>请勿在描述或游记中填写成员身份、费用、精确位置等私人信息。AI 内容可能有误，请在发布前仔细检查。</p>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="conflict" role="alert">草稿版本已变化，请核对并重新载入最新草稿；当前输入会保留到重新载入前。</p>
+    <button v-if="conflict && latestDraft" type="button" :disabled="busy" @click="open(latestDraft)">重新载入最新草稿</button>
+    <button v-if="conflict && !latestDraft" type="button" :disabled="busy" @click="checkLatest">检查最新草稿</button>
     <p v-if="hasPending">有结果尚未确认的请求。请先检查草稿列表，再用原内容重试。</p>
     <button v-if="hasPending" type="button" :disabled="busy" @click="checkStatus">检查草稿状态</button>
     <button v-for="kind in cancellable" :key="kind" type="button" :disabled="busy" @click="cancelPending(kind)">放弃{{ pendingLabel[kind] }}请求并重新填写</button>
@@ -44,6 +47,7 @@ const visits = ref([]), drafts = ref([]), categories = ref([]), draft = ref(null
 const selected = reactive({}), descriptions = reactive({})
 const hasPending = ref(false)
 const cancellable = ref([])
+const conflict = ref(false), latestDraft = ref(null)
 const pendingLabel = { generate: '生成', edit: '编辑', publish: '发布' }
 const key = kind => `travelogue-pending:v1:${encodeURIComponent(props.memberId)}:${encodeURIComponent(props.itineraryId)}:${kind}`
 const readPending = kind => {
@@ -70,10 +74,18 @@ const reserve = async (kind, payload, metadata = {}) => {
 const complete = kind => { sessionStorage.removeItem(key(kind)); cancellable.value = cancellable.value.filter(value => value !== kind); updatePendingFlag() }
 const action = async fn => { if (busy.value) return; busy.value = true; emit('busy', true); error.value = ''; notice.value = ''; try { await fn() } catch (e) { error.value = e.message || '游记服务暂时不可用' } finally { busy.value = false; emit('busy', false) } }
 const open = item => {
-  draft.value = item; title.value = item.title; content.value = item.content; confirmed.value = false
+  conflict.value = false; latestDraft.value = null; draft.value = item; title.value = item.title; content.value = item.content; confirmed.value = false
 }
 const refresh = async () => { drafts.value = await props.api.list(props.itineraryId) }
-const refreshAfterSuccess = async () => { try { await refresh() } catch { notice.value += ' 草稿列表暂时无法刷新，请稍后重试。' } }
+const compareLatest = () => {
+  if (!draft.value) return
+  const latest = drafts.value.find(item => String(item.id) === String(draft.value.id))
+  if (!latest || latest.version !== draft.value.version || latest.postId !== draft.value.postId) {
+    latestDraft.value = latest || null; conflict.value = true; confirmed.value = false
+  }
+}
+const checkLatest = () => action(async () => { await refresh(); conflict.value = false; latestDraft.value = null; compareLatest(); if (!latestDraft.value && conflict.value) throw new Error('草稿暂时不可用，请稍后再试。'); if (!conflict.value) notice.value = '草稿版本未变化。' })
+const refreshAfterSuccess = async () => { try { await refresh(); compareLatest() } catch { conflict.value = true; latestDraft.value = null; notice.value += ' 草稿列表暂时无法刷新，请检查最新草稿。' } }
 const checkStatus = () => action(async () => {
   const completed = []
   const states = []
@@ -96,8 +108,7 @@ const checkStatus = () => action(async () => {
     throw new Error('草稿列表尚未包含已完成的请求，请稍后再试。')
   }
   if (draft.value && completed.length) {
-    const latest = drafts.value.find(item => String(item.id) === String(draft.value.id))
-    if (latest) draft.value = latest
+    compareLatest()
   }
   completed.forEach(command => complete(command.kind))
   cancellable.value = canCancel
@@ -121,6 +132,7 @@ const generate = () => action(async () => {
   complete('generate'); open(item); notice.value = '草稿已生成，请检查后编辑。'; await refreshAfterSuccess()
 })
 const save = () => action(async () => {
+  if (conflict.value) throw new Error('草稿版本已变化，请先重新载入最新草稿。')
   const pending = readPending('edit')
   const version = pending?.version ?? draft.value.version
   const command = await reserve('edit', [draft.value.id, version, title.value, content.value], { version })
@@ -128,6 +140,7 @@ const save = () => action(async () => {
   complete('edit'); open(item); notice.value = '草稿已保存。'; await refreshAfterSuccess()
 })
 const publish = () => action(async () => {
+  if (conflict.value) throw new Error('草稿版本已变化，请先重新载入最新草稿。')
   if (!confirmed.value || !category.value) throw new Error('请选择分类并确认已检查内容')
   if (title.value !== draft.value.title || content.value !== draft.value.content) throw new Error('请先保存修改，再检查预览并确认发布')
   const pending = readPending('publish')
