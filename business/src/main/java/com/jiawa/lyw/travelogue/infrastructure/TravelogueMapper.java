@@ -12,6 +12,16 @@ import java.util.List;
 @Mapper
 public interface TravelogueMapper {
     @Select("""
+            SELECT post_id FROM itinerary_travelogue_draft
+            WHERE post_id IS NOT NULL AND post_id > #{after} ORDER BY post_id LIMIT #{limit}
+            """)
+    List<Long> publishedPostIdsAfter(@Param("after") long after, @Param("limit") int limit);
+
+    @Select({"<script>SELECT post_id FROM itinerary_travelogue_draft WHERE post_id IN ",
+            "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach></script>"})
+    List<Long> linkedPostIds(@Param("ids") List<Long> ids);
+
+    @Select("""
             SELECT id, itinerary_id, author_id, title, content, run_id, model_name, version, post_id
             FROM itinerary_travelogue_draft WHERE id = #{id} FOR UPDATE
             """)

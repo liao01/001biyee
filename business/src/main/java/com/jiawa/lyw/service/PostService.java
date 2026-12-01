@@ -16,6 +16,7 @@ import com.jiawa.lyw.resp.*;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,9 @@ public class PostService {
 
     @Autowired
     private PostMapperCust postMapperCust;
+
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
 
     @Autowired
     private PostCategoryService postCategoryService;
@@ -235,17 +239,19 @@ public class PostService {
 
     }
 
-    public void del(DelPostReq req) {
-        Long postId = req.getPostId();
-        log.info("开始软删除帖子: {}", postId);
-
-        // 更新帖子状态为 2（已删除）
-        int updated = postMapperCust.updateStatus(postId, PostStatusEnum.DELETE.getCode());
-        if (updated > 0) {
-            log.info("帖子软删除成功: {}", postId);
-        } else {
-            log.warn("帖子软删除失败，帖子不存在: {}", postId);
+    @Transactional
+    public boolean del(DelPostReq req) {
+        var member = LoginMemberContext.getMember();
+        if (member == null || member.getId() == null || req == null || req.getPostId() == null) {
+            return false;
         }
+        Long postId = req.getPostId();
+        int updated = postMapperCust.updateStatusForAuthor(postId, member.getId(), PostStatusEnum.DELETE.getCode());
+        if (updated == 0) {
+            return false;
+        }
+        eventPublisher.publishEvent(new PublicPostDeleted(postId));
+        return true;
     }
 
     /**

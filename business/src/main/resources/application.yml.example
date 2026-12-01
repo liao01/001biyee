@@ -1,5 +1,12 @@
 # Environment variable names are defined by the repository-root .env.example.
 app:
+  discovery:
+    enabled: ${DISCOVERY_ENABLED:false}
+    url: ${DISCOVERY_SEARCH_URL:}
+    username: ${DISCOVERY_SEARCH_USERNAME:}
+    password: ${DISCOVERY_SEARCH_PASSWORD:}
+    index-alias: ${DISCOVERY_INDEX_ALIAS:travel-discovery}
+    sync-delay-ms: ${DISCOVERY_SYNC_DELAY_MS:300000}
   ai:
     itinerary:
       dify:

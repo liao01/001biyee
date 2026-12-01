@@ -21,6 +21,7 @@
 - 匿名用户可以凭公开 UUID 读取已发布快照。未发布、撤回与未知 UUID 读取统一返回未找到。关闭公开及再次发布都会使旧 URL 失效。HTTP 响应使用 `Cache-Control: no-store`。
 - 复制需要会员登录和命令 UUID。复制锁定当前公开快照，使撤回与复制按先后顺序生效。只用公开内容创建新草稿，为行程、目的地、日程日和安排生成独立 ID。原行程的后续编辑和撤回不影响已创建的草稿。相同成员以同一命令重试始终返回同一个草稿，即使公开页随后已撤回。
 - 发现与索引应通过 [ItineraryPublicationApplicationService](../../business/src/main/java/com/jiawa/lyw/itinerary/application/ItineraryPublicationApplicationService.java) 获取公开内容，并以当前公开快照存在性校验可见性。搜索索引或页面缓存只可作为派生投影。
+- 重建投影可调用应用接口的 `publicationsAfter`，按公开 UUID 顺序分批枚举当前快照；分页不暴露原行程 ID。该接口本身不提供索引同步或重建功能。
 
 ## 迁移与恢复
 

@@ -192,6 +192,66 @@ jobs:
           JAVA_TOOL_OPTIONS: -Dfile.encoding=GBK
         run: python3 -m scripts.run_backend_integration --containers
 
+  discovery-integration:
+    name: Discovery OpenSearch integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4.6
+        env:
+          MYSQL_DATABASE: lyw
+          MYSQL_ROOT_PASSWORD: change-me
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 127.0.0.1:3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pchange-me --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+      opensearch:
+        image: opensearchproject/opensearch:2.19.4
+        env:
+          discovery.type: single-node
+          node.store.allow_mmap: 'false'
+          DISABLE_SECURITY_PLUGIN: 'true'
+          OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 127.0.0.1:9200:9200
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Java 17
+        uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Wait for isolated OpenSearch
+        run: |
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:9200/ >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Run search integration test
+        env:
+          LYW_OPENSEARCH_TEST_URL: http://127.0.0.1:9200
+          LYW_MIGRATION_TEST_DSN: mysql://root:change-me@127.0.0.1:3306/lyw
+        run: mvn --batch-mode --no-transfer-progress -pl business -Dtest=OpenSearchIndexIT,DiscoverySyncOpenSearchIT test
+      - name: Require both real search integration tests
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          reports = Path('business/target/surefire-reports')
+          for name in ('OpenSearchIndexIT', 'DiscoverySyncOpenSearchIT'):
+              report = reports / f'TEST-com.jiawa.lyw.discovery.infrastructure.{name}.xml'
+              suite = ET.parse(report).getroot()
+              assert int(suite.attrib['tests']) > 0 and int(suite.attrib['skipped']) == 0, name
+          PY
+
   compose-contract:
     name: Compose contract
     runs-on: ubuntu-latest

@@ -7,8 +7,15 @@ import com.jiawa.lyw.itinerarycollaboration.infrastructure.ItineraryCollaboratio
 import com.jiawa.lyw.itineraryexpense.infrastructure.ItineraryExpenseConfiguration;
 import com.jiawa.lyw.itineraryexecution.infrastructure.ItineraryExecutionConfiguration;
 import com.jiawa.lyw.service.PostCategoryService;
+import com.jiawa.lyw.service.PublicPostLookup;
+import com.jiawa.lyw.discovery.application.TravelogueVisibility;
+import com.jiawa.lyw.discovery.application.DiscoveryRebuild;
+import com.jiawa.lyw.discovery.infrastructure.DiscoverySync;
+import com.jiawa.lyw.discovery.domain.PublicSearchDocument;
+import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService;
 import com.jiawa.lyw.support.MySqlIntegrationDatabase;
 import com.jiawa.lyw.travelogue.application.TravelogueApplication;
+import com.jiawa.lyw.travelogue.application.PublishedTravelogueIds;
 import com.jiawa.lyw.travelogue.application.TravelogueGateway;
 import com.jiawa.lyw.travelogue.infrastructure.TravelogueConfiguration;
 import org.junit.jupiter.api.*;
@@ -46,6 +53,9 @@ class TravelogueHttpIT {
     static volatile java.util.concurrent.CountDownLatch entered, release;
     @Autowired DataSource dataSource;
     @Autowired TravelogueApplication application;
+    @Autowired PublishedTravelogueIds publishedIds;
+    @Autowired PublicPostLookup publicPosts;
+    @Autowired ItineraryPublicationApplicationService publications;
     @Autowired ObjectMapper json;
     JdbcTemplate jdbc;
     @BeforeEach void prepare() {
@@ -86,7 +96,36 @@ class TravelogueHttpIT {
         owner.perform(patch("/web/itineraries/100/travelogues/"+id).contentType(MediaType.APPLICATION_JSON).content(edit.replace("测试正文", "不同内容"))).andExpect(status().isBadRequest());
         String category=jdbc.queryForObject("SELECT code FROM post_category WHERE enabled=1 LIMIT 1",String.class);
         String pub=json.writeValueAsString(java.util.Map.of("commandId","00000000-0000-0000-0000-000000002502","version",2,"confirmed",true,"category",category));
+        assertTrue(publishedIds.after(0, 10).isEmpty());
         owner.perform(post("/web/itineraries/100/travelogues/"+id+"/publish").contentType(MediaType.APPLICATION_JSON).content(pub)).andExpect(status().isOk()).andExpect(jsonPath("$.content.postId").isNotEmpty());
+        long publishedPost = jdbc.queryForObject("SELECT post_id FROM itinerary_travelogue_draft WHERE id=?", Long.class, Long.parseLong(id));
+        assertEquals(List.of(publishedPost), publishedIds.after(0, 10));
+        assertTrue(publishedIds.after(publishedPost, 10).isEmpty());
+        assertEquals("测试标题", publicPosts.find(List.of(publishedPost)).get(0).title());
+        var visibility = new TravelogueVisibility(publishedIds, publicPosts);
+        var indexed = new PublicSearchDocument("travelogue", Long.toString(publishedPost), "过期标题", List.of());
+        assertEquals("测试标题", visibility.current(List.of(indexed)).get(0).title());
+        var rebuilt = new java.util.concurrent.atomic.AtomicReference<List<PublicSearchDocument>>();
+        var rebuild = new DiscoveryRebuild(publications, publishedIds, publicPosts, rebuilt::set);
+        rebuild.rebuild();
+        assertEquals("测试正文", rebuilt.get().get(0).content());
+        var attempts = new AtomicInteger();
+        var recovered = new java.util.concurrent.atomic.AtomicReference<List<PublicSearchDocument>>();
+        var retryable = new DiscoveryRebuild(publications, publishedIds, publicPosts, docs -> {
+            if (attempts.getAndIncrement() == 0) throw new IllegalStateException("test index unavailable");
+            recovered.set(docs);
+        });
+        var sync = new DiscoverySync(retryable);
+        sync.reconcile();
+        assertNull(recovered.get());
+        sync.reconcile();
+        assertEquals("测试正文", recovered.get().get(0).content());
+        jdbc.update("UPDATE post SET status='2' WHERE id=?", publishedPost);
+        assertTrue(publicPosts.find(List.of(publishedPost)).isEmpty());
+        assertTrue(visibility.current(List.of(indexed)).isEmpty());
+        rebuild.rebuild();
+        assertTrue(rebuilt.get().isEmpty());
+        jdbc.update("UPDATE post SET status='1' WHERE id=?", publishedPost);
         owner.perform(post("/web/itineraries/100/travelogues/"+id+"/publish").contentType(MediaType.APPLICATION_JSON).content(pub)).andExpect(status().isOk());
         owner.perform(patch("/web/itineraries/100/travelogues/"+id).contentType(MediaType.APPLICATION_JSON).content(edit)).andExpect(status().isOk()).andExpect(jsonPath("$.content.version").value(2));
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM post WHERE user_id=42 AND title='测试标题'",Integer.class));
@@ -127,7 +166,7 @@ class TravelogueHttpIT {
     MockMvc mvc(long actor) { return MockMvcBuilders.standaloneSetup(new TravelogueController(application,()->actor)).setControllerAdvice(new TravelogueExceptionHandler()).setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build(); }
     @Configuration @EnableTransactionManagement(proxyTargetClass=true)
     @MapperScan("com.jiawa.lyw.mapper")
-    @Import({ItineraryConfiguration.class,ItineraryCollaborationConfiguration.class,ItineraryExpenseConfiguration.class,ItineraryExecutionConfiguration.class,TravelogueConfiguration.class,com.jiawa.lyw.service.TraveloguePublishingConfiguration.class})
+    @Import({ItineraryConfiguration.class,ItineraryCollaborationConfiguration.class,ItineraryExpenseConfiguration.class,ItineraryExecutionConfiguration.class,TravelogueConfiguration.class,com.jiawa.lyw.service.TraveloguePublishingConfiguration.class,PublicPostLookup.class})
     static class Config {
         @Bean static org.springframework.core.convert.ConversionService conversionService(){ return org.springframework.boot.convert.ApplicationConversionService.getSharedInstance(); }
         @Bean DataSource dataSource(){return new DriverManagerDataSource(DB.jdbcUrl(),DB.username(),DB.password());}

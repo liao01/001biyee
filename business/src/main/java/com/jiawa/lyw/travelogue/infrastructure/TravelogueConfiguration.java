@@ -19,6 +19,20 @@ import java.time.Duration;
 @MapperScan(basePackageClasses = TravelogueMapper.class, annotationClass = Mapper.class)
 public class TravelogueConfiguration {
     @Bean
+    com.jiawa.lyw.travelogue.application.PublishedTravelogueIds publishedTravelogueIds(TravelogueMapper mapper) {
+        return new com.jiawa.lyw.travelogue.application.PublishedTravelogueIds() {
+            public java.util.List<Long> after(long after, int limit) {
+                if (after < 0 || limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid travelogue page");
+                return mapper.publishedPostIdsAfter(after, limit);
+            }
+            public java.util.List<Long> linked(java.util.List<Long> ids) {
+                if (ids.size() > 100) throw new IllegalArgumentException("Too many post IDs");
+                return ids.isEmpty() ? java.util.List.of() : mapper.linkedPostIds(ids);
+            }
+        };
+    }
+
+    @Bean
     TravelogueGateway travelogueGateway(
             @Value("${app.ai.travelogue.dify.base-url:}") String url,
             @Value("${app.ai.travelogue.dify.api-key:}") String key,

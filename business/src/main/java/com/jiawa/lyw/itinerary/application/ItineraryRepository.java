@@ -74,6 +74,8 @@ public interface ItineraryRepository {
 
     Optional<ItineraryPublicationApplicationService.PublicView> findPublication(UUID publicId, boolean forUpdate);
 
+    List<ItineraryPublicationApplicationService.PublicView> publicationsAfter(UUID after, int limit);
+
     void savePublication(long itineraryId, ItineraryPublicationApplicationService.PublicView publication);
 
     void withdrawPublication(long itineraryId);
