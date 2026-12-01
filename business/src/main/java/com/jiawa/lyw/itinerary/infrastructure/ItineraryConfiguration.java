@@ -14,6 +14,7 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Clock;
 
@@ -49,8 +50,9 @@ public class ItineraryConfiguration {
             ItineraryAccessPolicy accessPolicy,
             ItineraryIdGenerator ids,
             ItineraryCommandHasher hasher,
-            Clock clock
+            Clock clock,
+            ApplicationEventPublisher events
     ) {
-        return new DefaultItineraryApplicationService(repository, accessPolicy, ids, hasher, clock);
+        return new DefaultItineraryApplicationService(repository, accessPolicy, ids, hasher, clock, events);
     }
 }

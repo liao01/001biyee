@@ -8,6 +8,7 @@ import com.jiawa.lyw.itinerary.domain.ItineraryStatus;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -50,6 +51,7 @@ public class DefaultItineraryApplicationService implements
     private final ItineraryIdGenerator ids;
     private final ItineraryCommandHasher hasher;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public DefaultItineraryApplicationService(
             ItineraryRepository repository,
@@ -58,11 +60,19 @@ public class DefaultItineraryApplicationService implements
             ItineraryCommandHasher hasher,
             Clock clock
     ) {
+        this(repository, accessPolicy, ids, hasher, clock, event -> { });
+    }
+
+    public DefaultItineraryApplicationService(
+            ItineraryRepository repository, ItineraryAccessPolicy accessPolicy, ItineraryIdGenerator ids,
+            ItineraryCommandHasher hasher, Clock clock, ApplicationEventPublisher events
+    ) {
         this.repository = repository;
         this.accessPolicy = accessPolicy;
         this.ids = ids;
         this.hasher = hasher;
         this.clock = clock;
+        this.events = events;
     }
 
     @Override
@@ -89,7 +99,9 @@ public class DefaultItineraryApplicationService implements
         }
         assertVersion(source, command.expectedVersion());
         reserveExistingCommand(command, actorMemberId, itineraryId, CHANGE_PUBLICATION_OPERATION, hash);
+        var withdrawn = repository.findPublicationId(itineraryId);
         repository.withdrawPublication(itineraryId);
+        withdrawn.ifPresent(id -> events.publishEvent(new PublicItineraryWithdrawn(id)));
         if (command.payload().published()) {
             PublicPlan plan = buildPublicPlan(source, command.payload().labels());
             repository.savePublication(itineraryId, new PublicView(UUID.randomUUID(), clock.instant(), plan));
@@ -103,6 +115,19 @@ public class DefaultItineraryApplicationService implements
     public PublicView publicView(UUID publicId) {
         if (publicId == null) throw notFound();
         return repository.findPublication(publicId, false).orElseThrow(DefaultItineraryApplicationService::notFound);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<PublicView> findPublicView(UUID publicId) {
+        return publicId == null ? java.util.Optional.empty() : repository.findPublication(publicId, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PublicView> publicationsAfter(UUID after, int limit) {
+        if (limit < 1 || limit > MAX_PAGE_SIZE) throw new IllegalArgumentException("Invalid publication page size");
+        return repository.publicationsAfter(after, limit);
     }
 
     @Override

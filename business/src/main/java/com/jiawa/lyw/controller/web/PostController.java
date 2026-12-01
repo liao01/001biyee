@@ -90,8 +90,12 @@ public class PostController {
 
     @PostMapping("/post-del")
     public CommonResp<Object> searchPosts(@Valid @RequestBody DelPostReq req){
-        postService.del(req);
-        return new CommonResp<>();
+        CommonResp<Object> response = new CommonResp<>();
+        if (!postService.del(req)) {
+            response.setSuccess(false);
+            response.setMessage("帖子不存在或无权操作");
+        }
+        return response;
     }
 
     @PostMapping("/post-UserPostQuery")

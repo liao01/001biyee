@@ -12,6 +12,13 @@ import com.jiawa.lyw.identity.infrastructure.IdentityConfiguration;
 import com.jiawa.lyw.identity.infrastructure.IdentityMailGateway;
 import com.jiawa.lyw.itinerary.infrastructure.ItineraryConfiguration;
 import com.jiawa.lyw.itinerary.application.ItineraryCommands;
+import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService;
+import com.jiawa.lyw.itinerary.application.PublicItineraryWithdrawn;
+import com.jiawa.lyw.discovery.application.DiscoveryVisibility;
+import com.jiawa.lyw.discovery.application.DiscoverySearch;
+import com.jiawa.lyw.discovery.application.DiscoveryIndex;
+import com.jiawa.lyw.discovery.api.DiscoveryController;
+import com.jiawa.lyw.discovery.domain.PublicSearchDocument;
 import com.jiawa.lyw.itinerary.application.ItineraryPlaceApplicationService;
 import com.jiawa.lyw.itinerary.domain.ItineraryModels;
 import com.jiawa.lyw.support.MySqlIntegrationDatabase;
@@ -75,6 +82,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ItineraryHttpIT {
     private static final MySqlIntegrationDatabase DATABASE = new MySqlIntegrationDatabase();
     private static final String TEST_PREFIX = "IT-TEST-#17-";
+    private static volatile java.util.List<PublicSearchDocument> indexedCandidates = java.util.List.of();
+    private static final java.util.List<UUID> withdrawnEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final String PLACE_TEST_PREFIX = "IT-TEST-#19-";
 
     @Autowired
@@ -83,6 +92,8 @@ class ItineraryHttpIT {
     private DataSource dataSource;
     @Autowired
     private ItineraryPlaceApplicationService places;
+    @Autowired
+    private ItineraryPublicationApplicationService publications;
     private MockMvc mvc;
     private JdbcTemplate jdbc;
     private ObjectMapper json;
@@ -90,6 +101,8 @@ class ItineraryHttpIT {
 
     @BeforeEach
     void prepareAccounts() {
+        indexedCandidates = java.util.List.of();
+        withdrawnEvents.clear();
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
         jdbc = new JdbcTemplate(dataSource);
         json = new ObjectMapper().findAndRegisterModules();
@@ -185,6 +198,33 @@ class ItineraryHttpIT {
                 .andExpect(status().isOk());
         String publicId = performJson(get("/web/itineraries/{id}/publication", itineraryId), owner, null)
                 .andExpect(status().isOk()).andReturnJson().path("content").path("publicId").asText();
+        assertEquals(publicId, publications.publicationsAfter(null, 10).get(0).publicId().toString());
+        assertEquals(publicId, publications.findPublicView(UUID.fromString(publicId)).orElseThrow().publicId().toString());
+        assertEquals(0, publications.publicationsAfter(UUID.fromString(publicId), 10).size());
+        var visibility = new DiscoveryVisibility(publications);
+        var indexed = PublicSearchDocument.itinerary(publications.publicView(UUID.fromString(publicId)));
+        mvc.perform(get("/web/discovery/types")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].label").value("目的地"));
+        indexedCandidates = java.util.List.of(indexed);
+        var indexedDestination = PublicSearchDocument.destination(publications.publicView(UUID.fromString(publicId)), 0);
+        assertEquals(1, visibility.currentItineraries(java.util.List.of(indexed)).size());
+        assertEquals("杭州城区", visibility.currentDestinations(java.util.List.of(indexedDestination)).get(0).title());
+        assertEquals("IT-TEST-#24-公开标题", visibility.currentDestinations(java.util.List.of(indexedDestination)).get(0).sourceTitle());
+        DiscoveryIndex index = new DiscoveryIndex() {
+            public String openSnapshot() { return "test-snapshot"; }
+            public CandidatePage search(String snapshot, String keyword, String type, java.util.List<String> after, int limit) {
+                return after == null ? new CandidatePage(java.util.List.of(indexed), java.util.List.of("itinerary", publicId))
+                        : new CandidatePage(java.util.List.of(), null);
+            }
+        };
+        var search = new DiscoverySearch(index, visibility, null, json);
+        var firstPage = search.search("itinerary", "", null, 1);
+        assertEquals(publicId, firstPage.items().get(0).id());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> search.search("itinerary", "不同关键词", firstPage.nextCursor(), 1));
+        mvc.perform(get("/web/discovery").param("type", "itinerary").param("limit", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.items[0].id").value(publicId));
+        assertEquals(0, search.search("itinerary", "", firstPage.nextCursor(), 1).items().size());
         var projection = mvc.perform(get("/web/public-itineraries/{id}", publicId))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -208,6 +248,14 @@ class ItineraryHttpIT {
                 .andExpect(status().isNotFound());
         performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, withdraw)
                 .andExpect(status().isOk());
+        assertEquals(java.util.List.of(UUID.fromString(publicId)), withdrawnEvents);
+        assertEquals(0, publications.publicationsAfter(null, 10).size());
+        org.junit.jupiter.api.Assertions.assertTrue(publications.findPublicView(UUID.fromString(publicId)).isEmpty());
+        assertEquals(0, visibility.currentItineraries(java.util.List.of(indexed)).size());
+        assertEquals(0, visibility.currentDestinations(java.util.List.of(indexedDestination)).size());
+        assertEquals(0, search.search("itinerary", "", null, 1).items().size());
+        mvc.perform(get("/web/discovery").param("type", "itinerary").param("limit", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.items").isEmpty());
         mvc.perform(get("/web/public-itineraries/{id}", publicId)).andExpect(status().isNotFound())
                 .andExpect(header().string("Cache-Control", "no-store"));
         performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, command)
@@ -541,10 +589,28 @@ class ItineraryHttpIT {
     @Import({
             IdentityConfiguration.class, IdentityController.class, IdentityExceptionHandler.class,
             ItineraryConfiguration.class, ItineraryController.class, ItineraryPublicationController.class,
-            ItineraryExceptionHandler.class,
+            ItineraryExceptionHandler.class, DiscoveryController.class,
             SpringMvcConfig.class, WebLoginInterceptor.class, LogInterceptor.class, AdminLoginInterceptor.class
     })
     static class Config {
+        @Bean
+        Object publicWithdrawalListener() {
+            return new Object() {
+                @org.springframework.transaction.event.TransactionalEventListener
+                public void withdrawn(PublicItineraryWithdrawn event) { withdrawnEvents.add(event.publicId()); }
+            };
+        }
+        @Bean
+        DiscoverySearch discoverySearch(ItineraryPublicationApplicationService publications) {
+            DiscoveryIndex index = new DiscoveryIndex() {
+                public String openSnapshot() { return "test-snapshot"; }
+                public CandidatePage search(String snapshot, String keyword, String type, java.util.List<String> after, int limit) {
+                    return after != null || indexedCandidates.isEmpty() ? new CandidatePage(java.util.List.of(), null)
+                            : new CandidatePage(indexedCandidates, java.util.List.of(type, indexedCandidates.get(0).id()));
+                }
+            };
+            return new DiscoverySearch(index, new DiscoveryVisibility(publications), null, new ObjectMapper());
+        }
         @Bean
         @Primary
         IdentityMailGateway mailGateway() {

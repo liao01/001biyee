@@ -16,6 +16,6 @@ public interface PostMapperCust {
     List<PostResp> UserPostQuery(@Param("userId") Long userId);
     List<PostResp> listFavoritePostsByUserId(@Param("userId") Long userId);
     List<StatisticDateResp> selectDailyPostCountLast30Days();
-    @Update("UPDATE post SET status = #{status} WHERE id = #{postId}")
-    int updateStatus(@Param("postId") Long postId, @Param("status") String status);
+    @Update("UPDATE post SET status = #{status} WHERE id = #{postId} AND user_id = #{userId}")
+    int updateStatusForAuthor(@Param("postId") Long postId, @Param("userId") Long userId, @Param("status") String status);
 }

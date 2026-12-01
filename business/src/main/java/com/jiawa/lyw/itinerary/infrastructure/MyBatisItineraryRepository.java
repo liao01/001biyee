@@ -39,14 +39,22 @@ public final class MyBatisItineraryRepository implements ItineraryRepository {
 
     @Override
     public Optional<PublicView> findPublication(UUID publicId, boolean forUpdate) {
-        return Optional.ofNullable(mapper.findPublication(publicId.toString(), forUpdate)).map(row -> {
+        return Optional.ofNullable(mapper.findPublication(publicId.toString(), forUpdate)).map(this::toPublicView);
+    }
+
+    @Override
+    public List<PublicView> publicationsAfter(UUID after, int limit) {
+        return mapper.publicationsAfter(after == null ? null : after.toString(), limit).stream()
+                .map(this::toPublicView).toList();
+    }
+
+    private PublicView toPublicView(ItineraryRows.PublicationRow row) {
             try {
                 return new PublicView(UUID.fromString(row.publicId()), row.publishedAt(),
                         PUBLIC_PLAN_JSON.readValue(row.publicPlan(), PublicPlan.class));
             } catch (JsonProcessingException exception) {
                 throw new IllegalStateException("Published itinerary snapshot cannot be read");
             }
-        });
     }
 
     @Override

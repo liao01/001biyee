@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /** 公开读模型只包含已发布快照，禁止下游复用行程私有详情。 */
@@ -49,6 +50,11 @@ public interface ItineraryPublicationApplicationService {
                            ItineraryCommands.CommandEnvelope<ItineraryCommands.ChangePublication> command);
 
     PublicView publicView(UUID publicId);
+
+    Optional<PublicView> findPublicView(UUID publicId);
+
+    /** Enumerates currently published snapshots in public ID order for rebuildable projections. */
+    List<PublicView> publicationsAfter(UUID after, int limit);
 
     ItineraryCommands.CommandResult copyPublication(long actorMemberId, UUID publicId, UUID commandId);
 }

@@ -10,6 +10,12 @@
     <if test="forUpdate">FOR UPDATE</if>
   </select>
 
+  <select id="publicationsAfter" resultType="com.jiawa.lyw.itinerary.infrastructure.ItineraryRows$PublicationRow">
+    SELECT public_id, published_at, public_plan FROM itinerary_publication
+    <if test="after != null">WHERE public_id &gt; #{after}</if>
+    ORDER BY public_id LIMIT #{limit}
+  </select>
+
   <insert id="insertPublication">
     INSERT INTO itinerary_publication (itinerary_id, public_id, published_at, public_plan)
     VALUES (#{itineraryId}, #{publicId}, #{publishedAt}, CAST(#{publicPlan} AS JSON))
