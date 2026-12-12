@@ -35,9 +35,23 @@ class TravelogueApplicationTests {
         var source = new Source();
         var drafts = new Drafts();
         var posts = new Posts();
+        var entries = new HashMap<UUID, com.jiawa.lyw.moderation.application.ModerationSubmissionService.Submission>();
+        var reviewRepository = new com.jiawa.lyw.moderation.application.ModerationSubmissionService.Repository() {
+            public Optional<com.jiawa.lyw.moderation.application.ModerationSubmissionService.Submission> find(UUID id) { return Optional.ofNullable(entries.get(id)); }
+            public void insert(com.jiawa.lyw.moderation.application.ModerationSubmissionService.Submission item) {
+                entries.put(item.reviewCase().candidate().id(), item);
+            }
+        };
+        var application = new java.util.concurrent.atomic.AtomicReference<TravelogueApplication>();
+        var moderation = new com.jiawa.lyw.moderation.application.ModerationSubmissionService(reviewRepository,
+                candidate -> new com.jiawa.lyw.moderation.application.ContentRiskService.ProviderResult(
+                        com.jiawa.lyw.moderation.application.ContentRiskService.Risk.LOW, "", ""),
+                (reviewed, action, permit) -> application.get().apply(reviewed, action, permit), java.time.Clock.systemUTC());
         var service = new TravelogueApplication(source, drafts,
                 (actor, input) -> new TravelogueGateway.Generated("旅行", "实际体验", "test-run", "fixture"),
-                posts, new AtomicLong(100)::incrementAndGet, new com.fasterxml.jackson.databind.ObjectMapper());
+                posts, new AtomicLong(100)::incrementAndGet, new com.fasterxml.jackson.databind.ObjectMapper(),
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction(), moderation);
+        application.set(service);
         UUID generateId = UUID.randomUUID();
         var selections = List.of(new TravelogueInput.SelectedVisit(77, "漫步公园"));
         var draft = service.generate(42, 10, generateId, selections);

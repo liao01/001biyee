@@ -3,6 +3,9 @@ package com.jiawa.lyw.travelogue.api;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jiawa.lyw.identity.application.MemberDirectoryApplicationService;
 import com.jiawa.lyw.itinerary.infrastructure.ItineraryConfiguration;
+import com.jiawa.lyw.moderation.infrastructure.ModerationConfiguration;
+import com.jiawa.lyw.moderation.application.ContentRiskService;
+import com.jiawa.lyw.moderation.application.ModerationReviewService;
 import com.jiawa.lyw.itinerarycollaboration.infrastructure.ItineraryCollaborationConfiguration;
 import com.jiawa.lyw.itineraryexpense.infrastructure.ItineraryExpenseConfiguration;
 import com.jiawa.lyw.itineraryexecution.infrastructure.ItineraryExecutionConfiguration;
@@ -50,15 +53,18 @@ class TravelogueHttpIT {
     static final AtomicInteger CALLS = new AtomicInteger();
     static String sent;
     static final java.util.concurrent.atomic.AtomicBoolean FAIL = new java.util.concurrent.atomic.AtomicBoolean();
+    static volatile ContentRiskService.Risk RISK = ContentRiskService.Risk.LOW;
     static volatile java.util.concurrent.CountDownLatch entered, release;
     @Autowired DataSource dataSource;
     @Autowired TravelogueApplication application;
     @Autowired PublishedTravelogueIds publishedIds;
     @Autowired PublicPostLookup publicPosts;
     @Autowired ItineraryPublicationApplicationService publications;
+    @Autowired ModerationReviewService moderation;
     @Autowired ObjectMapper json;
     JdbcTemplate jdbc;
     @BeforeEach void prepare() {
+        RISK = ContentRiskService.Risk.LOW;
         jdbc=new JdbcTemplate(dataSource);
         jdbc.update("INSERT INTO member(id,name) VALUES (42,'IT-TEST-#25-owner'),(84,'IT-TEST-#25-reader')");
         jdbc.update("INSERT INTO itinerary(id,owner_member_id,title,start_date,end_date,time_zone,base_currency,status,version) VALUES(100,42,'IT-TEST-#25','2026-10-01','2026-10-02','Asia/Shanghai','CNY','COMPLETED',1)");
@@ -162,18 +168,111 @@ class TravelogueHttpIT {
             heldRelease.countDown(); assertEquals(409,old.get(5,java.util.concurrent.TimeUnit.SECONDS));
         } finally { heldRelease.countDown(); stalePool.shutdownNow(); entered=null; release=null; }
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM itinerary_travelogue_command WHERE command_id='00000000-0000-0000-0000-000000002507' AND draft_id IS NOT NULL",Integer.class));
+
+        String nextGenerate=gen.replace("000000002501", "000000002509");
+        String next=owner.perform(post("/web/itineraries/100/travelogues/generate").contentType(MediaType.APPLICATION_JSON)
+                .content(nextGenerate)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String nextId=json.readTree(next).path("content").path("id").asText();
+        String reviewId="00000000-0000-0000-0000-000000002510";
+        String pending=json.writeValueAsString(java.util.Map.of("commandId",reviewId,"version",1,"confirmed",true,"category",category));
+        RISK=ContentRiskService.Risk.UNKNOWN;
+        owner.perform(post("/web/itineraries/100/travelogues/"+nextId+"/publish").contentType(MediaType.APPLICATION_JSON)
+                        .content(pending)).andExpect(status().isAccepted()).andExpect(jsonPath("$.content.pendingReview").value(true))
+                .andExpect(jsonPath("$.content.postId").doesNotExist());
+        owner.perform(get("/web/itineraries/100/travelogues/commands/"+reviewId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.pendingReview").value(true)).andExpect(jsonPath("$.content.draftId").value(nextId));
+        owner.perform(post("/web/itineraries/100/travelogues/commands/"+reviewId+"/cancel")).andExpect(status().isConflict());
+        jdbc.update("INSERT INTO `user`(id,login_name,password) VALUES(7,'IT-TEST-#29-travelogue-admin','test')");
+        moderation.decide(7, java.util.UUID.randomUUID(), java.util.UUID.fromString(reviewId), ModerationReviewService.Action.APPROVE, "测试数据-核对");
+        owner.perform(get("/web/itineraries/100/travelogues/"+nextId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.postId").isNotEmpty());
+        long reviewedPost=jdbc.queryForObject("SELECT post_id FROM itinerary_travelogue_draft WHERE id=?",Long.class,Long.parseLong(nextId));
+        var caseId=java.util.UUID.fromString(reviewId);
+        moderation.decide(7, java.util.UUID.randomUUID(), caseId, ModerationReviewService.Action.RESTRICT, "测试数据-限制");
+        assertTrue(publicPosts.find(List.of(reviewedPost)).isEmpty());
+        var mixedIds = new java.util.ArrayList<>(java.util.stream.LongStream.rangeClosed(-99, -1).boxed().toList());
+        mixedIds.add(reviewedPost);
+        mixedIds.add(publishedPost);
+        assertEquals(java.util.Set.of(publishedPost), publicPosts.visibleIds(mixedIds));
+        owner.perform(get("/web/itineraries/100/travelogues/"+nextId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.postId").value(Long.toString(reviewedPost)))
+                .andExpect(jsonPath("$.content.publiclyVisible").value(false));
+        owner.perform(get("/web/itineraries/100/travelogues")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id=='"+nextId+"')].publiclyVisible").value(org.hamcrest.Matchers.contains(false)));
+        owner.perform(post("/web/itineraries/100/travelogues/"+nextId+"/publish").contentType(MediaType.APPLICATION_JSON)
+                .content(pending)).andExpect(status().isOk()).andExpect(jsonPath("$.content.publiclyVisible").value(false));
+        moderation.decide(7, java.util.UUID.randomUUID(), caseId, ModerationReviewService.Action.APPROVE, "测试数据-恢复");
+        assertEquals(1,publicPosts.find(List.of(reviewedPost)).size());
+        owner.perform(get("/web/itineraries/100/travelogues/"+nextId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.postId").value(Long.toString(reviewedPost)))
+                .andExpect(jsonPath("$.content.publiclyVisible").value(true));
+        moderation.decide(7, java.util.UUID.randomUUID(), caseId, ModerationReviewService.Action.RESTRICT, "测试数据-再次限制");
+        String originalContent=jdbc.queryForObject("SELECT content FROM post WHERE id=?",String.class,reviewedPost);
+        jdbc.update("UPDATE post SET content=? WHERE id=?", "测试数据-已修改", reviewedPost);
+        assertThrows(RuntimeException.class, () -> moderation.decide(7,java.util.UUID.randomUUID(),caseId,ModerationReviewService.Action.APPROVE,"测试数据-拒绝过期"));
+        assertEquals("RESTRICTED",jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?",String.class,reviewId));
+        jdbc.update("UPDATE post SET status='2',content=? WHERE id=?",originalContent,reviewedPost);
+        assertThrows(RuntimeException.class, () -> moderation.decide(7,java.util.UUID.randomUUID(),caseId,ModerationReviewService.Action.APPROVE,"测试数据-拒绝删除"));
+        assertEquals("2",jdbc.queryForObject("SELECT status FROM post WHERE id=?",String.class,reviewedPost));
+
+        String freshGenerate=gen.replace("000000002501", "000000002514");
+        String fresh=owner.perform(post("/web/itineraries/100/travelogues/generate").contentType(MediaType.APPLICATION_JSON)
+                .content(freshGenerate)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String freshId=json.readTree(fresh).path("content").path("id").asText();
+        String freshReview="00000000-0000-0000-0000-000000002515";
+        owner.perform(post("/web/itineraries/100/travelogues/"+freshId+"/publish").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("commandId",freshReview,"version",1,"confirmed",true,"category",category))))
+                .andExpect(status().isAccepted());
+        var freshCase=java.util.UUID.fromString(freshReview);
+        moderation.decide(7,java.util.UUID.randomUUID(),freshCase,ModerationReviewService.Action.RESTRICT,"测试数据-未发布限制");
+        String alternateReview = "00000000-0000-0000-0000-000000002516";
+        owner.perform(post("/web/itineraries/100/travelogues/"+freshId+"/publish").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("commandId",alternateReview,"version",1,"confirmed",true,"category",category))))
+                .andExpect(status().isAccepted());
+        var alternateCase = java.util.UUID.fromString(alternateReview);
+        moderation.decide(7,java.util.UUID.randomUUID(),alternateCase,ModerationReviewService.Action.RESTRICT,"测试数据-限制另一候选");
+        moderation.decide(7,java.util.UUID.randomUUID(),freshCase,ModerationReviewService.Action.APPROVE,"测试数据-首次批准");
+        moderation.decide(7,java.util.UUID.randomUUID(),alternateCase,ModerationReviewService.Action.DELETE,"测试数据-删除未发布候选");
+        owner.perform(get("/web/itineraries/100/travelogues/"+freshId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.publiclyVisible").value(true));
+        moderation.decide(7,java.util.UUID.randomUUID(),freshCase,ModerationReviewService.Action.RESTRICT,"测试数据-限制已发布候选");
+        moderation.decide(7,java.util.UUID.randomUUID(),freshCase,ModerationReviewService.Action.DELETE,"测试数据-删除已发布候选");
+        owner.perform(get("/web/itineraries/100/travelogues/"+freshId)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.publiclyVisible").value(false));
+
+        String staleGenerate=gen.replace("000000002501", "000000002511");
+        String stale=owner.perform(post("/web/itineraries/100/travelogues/generate").contentType(MediaType.APPLICATION_JSON)
+                .content(staleGenerate)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String staleId=json.readTree(stale).path("content").path("id").asText();
+        String staleReview="00000000-0000-0000-0000-000000002512";
+        owner.perform(post("/web/itineraries/100/travelogues/"+staleId+"/publish").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("commandId",staleReview,"version",1,"confirmed",true,"category",category))))
+                .andExpect(status().isAccepted());
+        owner.perform(patch("/web/itineraries/100/travelogues/"+staleId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"commandId\":\"00000000-0000-0000-0000-000000002513\",\"version\":1,\"title\":\"测试数据-新标题\",\"content\":\"测试数据-新正文\"}"))
+                .andExpect(status().isOk());
+        assertThrows(RuntimeException.class, () -> moderation.decide(7, java.util.UUID.randomUUID(),
+                java.util.UUID.fromString(staleReview), ModerationReviewService.Action.APPROVE, "测试数据-核对"));
+        assertEquals("PENDING",jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?",String.class,staleReview));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_decision WHERE case_id=?",Integer.class,staleReview));
     }
-    MockMvc mvc(long actor) { return MockMvcBuilders.standaloneSetup(new TravelogueController(application,()->actor)).setControllerAdvice(new TravelogueExceptionHandler()).setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build(); }
+    MockMvc mvc(long actor) { return MockMvcBuilders.standaloneSetup(new TravelogueController(application,()->actor,publicPosts)).setControllerAdvice(new TravelogueExceptionHandler()).setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build(); }
     @Configuration @EnableTransactionManagement(proxyTargetClass=true)
     @MapperScan("com.jiawa.lyw.mapper")
-    @Import({ItineraryConfiguration.class,ItineraryCollaborationConfiguration.class,ItineraryExpenseConfiguration.class,ItineraryExecutionConfiguration.class,TravelogueConfiguration.class,com.jiawa.lyw.service.TraveloguePublishingConfiguration.class,PublicPostLookup.class})
+    @Import({ItineraryConfiguration.class,ModerationConfiguration.class,ItineraryCollaborationConfiguration.class,ItineraryExpenseConfiguration.class,ItineraryExecutionConfiguration.class,TravelogueConfiguration.class,com.jiawa.lyw.service.TraveloguePublishingConfiguration.class,PublicPostLookup.class})
     static class Config {
+        @Bean com.jiawa.lyw.identity.application.MemberPublicationAuthorization publicationAuthorization() { return id -> { }; }
         @Bean static org.springframework.core.convert.ConversionService conversionService(){ return org.springframework.boot.convert.ApplicationConversionService.getSharedInstance(); }
         @Bean DataSource dataSource(){return new DriverManagerDataSource(DB.jdbcUrl(),DB.username(),DB.password());}
         @Bean SqlSessionFactoryBean sqlSessionFactory(DataSource ds) throws Exception { var f=new SqlSessionFactoryBean(); f.setDataSource(ds); f.setMapperLocations(new PathMatchingResourcePatternResolver().getResources("classpath*:mapper/**/*.xml")); var c=new org.apache.ibatis.session.Configuration(); c.setMapUnderscoreToCamelCase(true); f.setConfiguration(c); return f; }
         @Bean DataSourceTransactionManager transactionManager(DataSource ds){return new DataSourceTransactionManager(ds);}
+        @Bean JdbcTemplate jdbcTemplate(DataSource ds){return new JdbcTemplate(ds);}
         @Bean ObjectMapper objectMapper(){return new ObjectMapper().findAndRegisterModules();}
         @Bean Clock clock(){return Clock.systemUTC();}
+        @Bean @Primary ContentRiskService.Provider riskProvider() { return candidate -> {
+            if (RISK == ContentRiskService.Risk.UNKNOWN) throw new IllegalStateException("测试供应商不可用");
+            return new ContentRiskService.ProviderResult(RISK, "测试风险", "测试证据");
+        }; }
         @Bean PostCategoryService categories(){return new PostCategoryService();}
         @Bean @Primary TravelogueGateway fakeGateway(ObjectMapper json) { return (actor,input)->{ try { sent=json.writeValueAsString(input); } catch(Exception e){throw new IllegalStateException(e);} CALLS.incrementAndGet(); if (FAIL.getAndSet(false)) throw new IllegalStateException("test failure"); if (entered != null) { entered.countDown(); try { release.await(10,java.util.concurrent.TimeUnit.SECONDS); } catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); } } return new TravelogueGateway.Generated("测试数据：草稿","测试数据：AI 正文","run-test","model-test"); }; }
         @Bean MemberDirectoryApplicationService directory(){return new MemberDirectoryApplicationService(){ public Optional<MemberEntry> findVerifiedByEmail(String email){return Optional.empty();} public List<MemberEntry> findByIds(List<Long> ids){return ids.stream().map(id->new MemberEntry(id,"IT-TEST-#25")).toList();} };}

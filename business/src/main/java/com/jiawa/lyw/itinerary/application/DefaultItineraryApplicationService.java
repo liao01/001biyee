@@ -5,6 +5,14 @@ import com.jiawa.lyw.itinerary.domain.ItineraryException;
 import com.jiawa.lyw.itinerary.domain.ItineraryModels;
 import com.jiawa.lyw.itinerary.domain.ItineraryRules;
 import com.jiawa.lyw.itinerary.domain.ItineraryStatus;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jiawa.lyw.moderation.application.ContentRiskService;
+import com.jiawa.lyw.moderation.application.ModerationPermit;
+import com.jiawa.lyw.moderation.application.ModerationReviewService;
+import com.jiawa.lyw.moderation.application.ModerationSubmissionService;
+import com.jiawa.lyw.moderation.application.ModerationTarget;
+import com.jiawa.lyw.moderation.application.ModerationPublicationHistory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +37,7 @@ import java.util.stream.Collectors;
 public class DefaultItineraryApplicationService implements
         ItineraryApplicationService, ItineraryPlaceApplicationService, ItineraryArrangementApplicationService,
         ItineraryOwnershipApplicationService, ItineraryFinancialAccessApplicationService,
-        ItineraryPublicationApplicationService {
+        ItineraryPublicationApplicationService, ModerationTarget {
     private static final String CREATE_OPERATION = "CREATE";
     private static final String CHANGE_PUBLICATION_OPERATION = "CHANGE_PUBLICATION";
     private static final String COPY_PUBLICATION_OPERATION = "COPY_PUBLICATION";
@@ -52,6 +60,9 @@ public class DefaultItineraryApplicationService implements
     private final ItineraryCommandHasher hasher;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final ModerationSubmissionService moderation;
+    private final ObjectMapper moderationJson;
+    private final ModerationPublicationHistory moderationHistory;
 
     public DefaultItineraryApplicationService(
             ItineraryRepository repository,
@@ -67,12 +78,31 @@ public class DefaultItineraryApplicationService implements
             ItineraryRepository repository, ItineraryAccessPolicy accessPolicy, ItineraryIdGenerator ids,
             ItineraryCommandHasher hasher, Clock clock, ApplicationEventPublisher events
     ) {
+        this(repository, accessPolicy, ids, hasher, clock, events, null, null);
+    }
+
+    public DefaultItineraryApplicationService(
+            ItineraryRepository repository, ItineraryAccessPolicy accessPolicy, ItineraryIdGenerator ids,
+            ItineraryCommandHasher hasher, Clock clock, ApplicationEventPublisher events,
+            ModerationSubmissionService moderation, ObjectMapper moderationJson
+    ) {
+        this(repository, accessPolicy, ids, hasher, clock, events, moderation, moderationJson, null);
+    }
+
+    public DefaultItineraryApplicationService(
+            ItineraryRepository repository, ItineraryAccessPolicy accessPolicy, ItineraryIdGenerator ids,
+            ItineraryCommandHasher hasher, Clock clock, ApplicationEventPublisher events,
+            ModerationSubmissionService moderation, ObjectMapper moderationJson, ModerationPublicationHistory moderationHistory
+    ) {
         this.repository = repository;
         this.accessPolicy = accessPolicy;
         this.ids = ids;
         this.hasher = hasher;
         this.clock = clock;
         this.events = events;
+        this.moderation = moderation;
+        this.moderationJson = moderationJson;
+        this.moderationHistory = moderationHistory;
     }
 
     @Override
@@ -87,7 +117,7 @@ public class DefaultItineraryApplicationService implements
 
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void changePublication(
+    public PublicationOutcome changePublication(
             long actorMemberId, long itineraryId,
             ItineraryCommands.CommandEnvelope<ItineraryCommands.ChangePublication> command
     ) {
@@ -95,19 +125,90 @@ public class DefaultItineraryApplicationService implements
         ItineraryModels.Snapshot source = lockForOwnership(actorMemberId, itineraryId);
         String hash = hashForItinerary(CHANGE_PUBLICATION_OPERATION, itineraryId, command);
         if (replayIfPresent(command.commandId(), actorMemberId, CHANGE_PUBLICATION_OPERATION, hash) != null) {
-            return;
+            return new PublicationOutcome(command.payload().published() ? command.commandId() : null, false);
         }
         assertVersion(source, command.expectedVersion());
+        if (command.payload().published()) {
+            if (moderation == null || moderationJson == null) throw new IllegalStateException("内容审核不可用");
+            PublicPlan plan = buildPublicPlan(source, command.payload().labels());
+            var candidate = new ContentRiskService.Candidate(command.commandId(), actorMemberId,
+                    ContentRiskService.Kind.ITINERARY, plan.title(), encodeModeration(plan));
+            var request = new ModerationReviewService.Case(candidate, Long.toString(itineraryId), source.version(),
+                    encodeModeration(command), ModerationReviewService.State.PENDING);
+            var submitted = moderation.submit(request);
+            return new PublicationOutcome(command.commandId(), submitted.reviewCase().state() == ModerationReviewService.State.PENDING);
+        }
         reserveExistingCommand(command, actorMemberId, itineraryId, CHANGE_PUBLICATION_OPERATION, hash);
         var withdrawn = repository.findPublicationId(itineraryId);
         repository.withdrawPublication(itineraryId);
         withdrawn.ifPresent(id -> events.publishEvent(new PublicItineraryWithdrawn(id)));
-        if (command.payload().published()) {
-            PublicPlan plan = buildPublicPlan(source, command.payload().labels());
-            repository.savePublication(itineraryId, new PublicView(UUID.randomUUID(), clock.instant(), plan));
-        }
         long nextVersion = bumpVersion(source, clock.instant());
         complete(command.commandId(), itineraryId, null, nextVersion);
+        return new PublicationOutcome(null, false);
+    }
+
+    @Override
+    public ContentRiskService.Kind kind() { return ContentRiskService.Kind.ITINERARY; }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void apply(ModerationReviewService.Case reviewed, ModerationReviewService.Action action, ModerationPermit permit) {
+        permit.require(reviewed, action);
+        if (reviewed.candidate().kind() != ContentRiskService.Kind.ITINERARY || moderationJson == null)
+            throw new IllegalArgumentException("审核候选无效");
+        final long itineraryId;
+        try { itineraryId = Long.parseLong(reviewed.target()); }
+        catch (NumberFormatException error) { throw new IllegalArgumentException("审核候选无效"); }
+        if (action != ModerationReviewService.Action.APPROVE && reviewed.state() != ModerationReviewService.State.RESTRICTED) {
+            if (reviewed.state() == ModerationReviewService.State.PENDING) return;
+            var source = repository.findSnapshotForUpdate(itineraryId).orElseThrow(DefaultItineraryApplicationService::notFound);
+            if (!repository.findPublicationId(itineraryId).filter(reviewed.candidate().id()::equals).isPresent())
+                throw new IllegalStateException("公开行程已变更");
+            repository.withdrawPublication(itineraryId);
+            events.publishEvent(new PublicItineraryWithdrawn(reviewed.candidate().id()));
+            bumpVersion(source, clock.instant());
+            return;
+        }
+        try {
+            var command = moderationJson.readValue(reviewed.candidatePayload(),
+                    new TypeReference<ItineraryCommands.CommandEnvelope<ItineraryCommands.ChangePublication>>() { });
+            if (!command.commandId().equals(reviewed.candidate().id()) || !command.payload().published()
+                    || command.expectedVersion() != reviewed.sourceVersion()) throw new IllegalArgumentException("审核候选无效");
+            var source = lockForOwnership(reviewed.candidate().authorId(), itineraryId);
+            String hash = hashForItinerary(CHANGE_PUBLICATION_OPERATION, itineraryId, command);
+            var prior = replayIfPresent(command.commandId(), reviewed.candidate().authorId(), CHANGE_PUBLICATION_OPERATION, hash);
+            boolean restoring = reviewed.state() == ModerationReviewService.State.RESTRICTED && prior != null;
+            if (restoring) {
+                if (moderationHistory == null || !moderationHistory.wasPublished(reviewed.candidate().id())
+                        || prior.itineraryId() != itineraryId || prior.version() != Math.addExact(reviewed.sourceVersion(), 1)
+                        || repository.findPublicationId(itineraryId).isPresent())
+                    throw new IllegalStateException("公开行程已变更");
+                long changes = moderationHistory.itineraryTransitionsAfterFirstPublication(reviewed.candidate().id());
+                assertVersion(source, Math.addExact(prior.version(), changes));
+            } else {
+                if (prior != null) throw new IllegalStateException("审核候选已发布");
+                assertVersion(source, reviewed.sourceVersion());
+            }
+            var plan = buildPublicPlan(source, command.payload().labels());
+            if (!plan.title().equals(reviewed.candidate().title()) || !encodeModeration(plan).equals(reviewed.candidate().content()))
+                throw new IllegalStateException("审核候选已变更");
+            if (action == ModerationReviewService.Action.DELETE && reviewed.state() == ModerationReviewService.State.RESTRICTED) return;
+            if (action != ModerationReviewService.Action.APPROVE) throw new IllegalStateException("审核操作无效");
+            if (!restoring) reserveExistingCommand(command, reviewed.candidate().authorId(), itineraryId, CHANGE_PUBLICATION_OPERATION, hash);
+            var withdrawn = repository.findPublicationId(itineraryId);
+            repository.withdrawPublication(itineraryId);
+            withdrawn.ifPresent(id -> events.publishEvent(new PublicItineraryWithdrawn(id)));
+            repository.savePublication(itineraryId, new PublicView(reviewed.candidate().id(), clock.instant(), plan));
+            long nextVersion = bumpVersion(source, clock.instant());
+            if (!restoring) complete(command.commandId(), itineraryId, null, nextVersion);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
+            throw new IllegalArgumentException("审核候选无效");
+        }
+    }
+
+    private String encodeModeration(Object value) {
+        try { return moderationJson.writeValueAsString(value); }
+        catch (com.fasterxml.jackson.core.JsonProcessingException error) { throw new IllegalArgumentException("审核候选无效"); }
     }
 
     @Override

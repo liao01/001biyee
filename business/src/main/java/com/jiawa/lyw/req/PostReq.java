@@ -9,6 +9,8 @@ import java.util.List;
 @Data
 public class PostReq {
 
+    private java.util.UUID commandId;
+
     private Long userId;       // 作者ID
     @NotBlank(message = "标题不能为空")
     private String title;      // 帖子标题

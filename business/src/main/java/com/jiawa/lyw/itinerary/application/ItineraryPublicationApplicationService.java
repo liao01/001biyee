@@ -14,6 +14,8 @@ public interface ItineraryPublicationApplicationService {
     record PublicationStatus(UUID publicId) {
     }
 
+    record PublicationOutcome(UUID reviewId, boolean pendingReview) { }
+
     record PublicView(UUID publicId, @JsonFormat(shape = JsonFormat.Shape.STRING) Instant publishedAt, PublicPlan plan) {
     }
 
@@ -46,8 +48,8 @@ public interface ItineraryPublicationApplicationService {
 
     PublicationStatus publicationStatus(long actorMemberId, long itineraryId);
 
-    void changePublication(long actorMemberId, long itineraryId,
-                           ItineraryCommands.CommandEnvelope<ItineraryCommands.ChangePublication> command);
+    PublicationOutcome changePublication(long actorMemberId, long itineraryId,
+                                         ItineraryCommands.CommandEnvelope<ItineraryCommands.ChangePublication> command);
 
     PublicView publicView(UUID publicId);
 

@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { v4 as uuidv4 } from 'uuid'
 
 import { BASE_URL } from '../../utils/baseUrl.js'
 
@@ -60,20 +61,22 @@ export const createPostDetailHttp = (http = axios) => ({
     return readContent(http.post(`${serverBaseUrl}/lyw/web/post/detail/follow`, { postId, active }))
   },
 
-  async createComment(postId, content) {
-    const comment = await readContent(http.post(`${serverBaseUrl}/lyw/web/comment/save-comment`, {
+  async createComment(postId, content, commandId = uuidv4()) {
+    const result = await readContent(http.post(`${serverBaseUrl}/lyw/web/comment/save-comment`, {
       postId,
       content,
+      commandId,
     }))
-    return normalizeComment(comment)
+    return result.pendingReview ? result : normalizeComment(result.comment)
   },
 
-  async updateComment(id, content) {
-    const comment = await readContent(http.post(`${serverBaseUrl}/lyw/web/comment/update-comment`, {
+  async updateComment(id, content, commandId = uuidv4()) {
+    const result = await readContent(http.post(`${serverBaseUrl}/lyw/web/comment/update-comment`, {
       id,
       content,
+      commandId,
     }))
-    return normalizeComment(comment)
+    return result.pendingReview ? result : normalizeComment(result.comment)
   },
 
   deleteComment(id) {

@@ -165,6 +165,7 @@
 
 <script setup>
 import { inject, ref, watch } from 'vue'
+import { v4 as uuidv4 } from 'uuid'
 import { CloseOutlined, HeartOutlined, LeftOutlined, RightOutlined, StarOutlined } from '@ant-design/icons-vue'
 
 import { postDetailHttp, postDetailHttpKey } from './postDetailHttp.js'
@@ -314,9 +315,13 @@ const handleCreateComment = async () => {
   commentPending.value = true
   commentMessage.value = ''
   try {
-    const comment = await http.createComment(props.postId, content)
+    const key = `${viewerState.value.viewerId}:${props.postId}:${content}`
+    if (!createCommentAttempt || createCommentAttempt.key !== key) createCommentAttempt = { key, id: uuidv4() }
+    const comment = await http.createComment(props.postId, content, createCommentAttempt.id)
     if (currentRequestVersion !== requestVersion) return
-    detail.value.comments.push(comment)
+    createCommentAttempt = null
+    if (comment.pendingReview) commentMessage.value = '评论已提交审核，通过后公开。'
+    else detail.value.comments.push(comment)
     commentDraft.value = ''
   } catch {
     if (currentRequestVersion === requestVersion) {
@@ -339,7 +344,11 @@ const startCommentEdit = (comment) => {
 const cancelCommentEdit = () => {
   editingCommentId.value = null
   editCommentDraft.value = ''
+  updateCommentAttempt = null
 }
+
+let createCommentAttempt = null
+let updateCommentAttempt = null
 
 const handleUpdateComment = async (comment) => {
   const content = editCommentDraft.value.trim()
@@ -349,10 +358,16 @@ const handleUpdateComment = async (comment) => {
   commentPendingId.value = String(comment.id)
   commentMessage.value = ''
   try {
-    const updated = await http.updateComment(comment.id, content)
+    const key = `${viewerState.value.viewerId}:${comment.id}:${content}`
+    if (!updateCommentAttempt || updateCommentAttempt.key !== key) updateCommentAttempt = { key, id: uuidv4() }
+    const updated = await http.updateComment(comment.id, content, updateCommentAttempt.id)
     if (currentRequestVersion !== requestVersion) return
-    const index = detail.value.comments.findIndex((item) => String(item.id) === String(updated.id))
-    if (index >= 0) detail.value.comments.splice(index, 1, updated)
+    updateCommentAttempt = null
+    if (updated.pendingReview) commentMessage.value = '修改已提交审核，原评论在审核通过前保持不变。'
+    else {
+      const index = detail.value.comments.findIndex((item) => String(item.id) === String(updated.id))
+      if (index >= 0) detail.value.comments.splice(index, 1, updated)
+    }
     cancelCommentEdit()
   } catch {
     if (currentRequestVersion === requestVersion) {

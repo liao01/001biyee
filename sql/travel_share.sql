@@ -10,6 +10,7 @@ CREATE TABLE `comment`  (
   `user_id` bigint NOT NULL COMMENT '评论用户id -> member.id',
   `parent_id` bigint NULL DEFAULT NULL COMMENT '回复评论id',
   `content` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '评论内容',
+  `moderation_version` bigint NOT NULL DEFAULT 0 COMMENT '评论审核版本',
   `create_time` datetime NULL DEFAULT NULL COMMENT '评论时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `post_id`(`post_id` ASC) USING BTREE,
@@ -789,5 +790,45 @@ CREATE TABLE `itinerary_revision_resolution` (
   CONSTRAINT `chk_itinerary_revision_result_version` CHECK (`result_version` IS NULL OR `result_version` >= 1),
   CONSTRAINT `chk_itinerary_revision_resolution_shape` CHECK ((`decision_type` = 'REJECT' AND `expected_itinerary_version` IS NULL AND `itinerary_command_id` IS NULL AND `result_version` IS NULL) OR (`decision_type` = 'CONFIRM' AND `expected_itinerary_version` IS NOT NULL AND `itinerary_command_id` IS NOT NULL AND `result_version` IS NOT NULL))
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '用户对修订建议的幂等决定';
+
+DROP TABLE IF EXISTS `content_moderation_decision`;
+DROP TABLE IF EXISTS `content_moderation_case`;
+
+CREATE TABLE `content_moderation_case` (
+  `id` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `author_member_id` bigint NOT NULL,
+  `kind` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `target_ref` varchar(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `source_version` bigint NOT NULL,
+  `candidate_json` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `risk` varchar(8) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `risk_reason` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `risk_evidence` varchar(2000) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `state` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `created_at` datetime(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  INDEX `idx_moderation_case_queue` (`state`, `created_at`, `id`),
+  CONSTRAINT `fk_moderation_case_author` FOREIGN KEY (`author_member_id`) REFERENCES `member` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_moderation_kind` CHECK (BINARY `kind` IN ('ITINERARY', 'TRAVELOGUE', 'POST', 'COMMENT')),
+  CONSTRAINT `chk_moderation_version` CHECK (`source_version` >= 0),
+  CONSTRAINT `chk_moderation_risk` CHECK (BINARY `risk` IN ('LOW', 'HIGH', 'UNKNOWN')),
+  CONSTRAINT `chk_moderation_state` CHECK (BINARY `state` IN ('PASSED', 'PENDING', 'APPROVED', 'RESTRICTED', 'DELETED'))
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+CREATE TABLE `content_moderation_decision` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `command_id` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `case_id` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `admin_user_id` bigint NOT NULL,
+  `action` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `reason` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` datetime(3) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE INDEX `uk_moderation_decision_command` (`command_id`),
+  INDEX `idx_moderation_decision_case` (`case_id`, `id`),
+  CONSTRAINT `fk_moderation_decision_case` FOREIGN KEY (`case_id`) REFERENCES `content_moderation_case` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_moderation_decision_admin` FOREIGN KEY (`admin_user_id`) REFERENCES `user` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `chk_moderation_decision_action` CHECK (BINARY `action` IN ('APPROVE', 'RESTRICT', 'DELETE'))
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

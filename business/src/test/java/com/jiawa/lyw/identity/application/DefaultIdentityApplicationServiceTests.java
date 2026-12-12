@@ -13,6 +13,18 @@ import static org.mockito.Mockito.when;
 
 class DefaultIdentityApplicationServiceTests {
     @Test
+    void publicationRequiresLockedActiveVerifiedAccount() {
+        IdentityMapper mapper = mock(IdentityMapper.class);
+        var service = new DefaultIdentityApplicationService(mapper, null, null, null, null, null, null);
+        when(mapper.findAccountByIdForUpdate(7L)).thenReturn(
+                new com.jiawa.lyw.identity.domain.MemberAccount(7, "x", java.time.Instant.now(), null, null, "", com.jiawa.lyw.identity.domain.MemberAccount.AccountStatus.ACTIVE),
+                new com.jiawa.lyw.identity.domain.MemberAccount(7, "x", java.time.Instant.now(), null, null, "", com.jiawa.lyw.identity.domain.MemberAccount.AccountStatus.DISABLED),
+                new com.jiawa.lyw.identity.domain.MemberAccount(7, "x", null, null, null, "", com.jiawa.lyw.identity.domain.MemberAccount.AccountStatus.ACTIVE));
+        service.requireActiveForPublication(7);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> service.requireActiveForPublication(7));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> service.requireActiveForPublication(7));
+    }
+    @Test
     void exposesOnlyTheVerifiedInviteeDisplayProfileForNormalizedEmail() {
         IdentityMapper mapper = mock(IdentityMapper.class);
         when(mapper.findVerifiedProfileByEmail("invitee@example.com"))

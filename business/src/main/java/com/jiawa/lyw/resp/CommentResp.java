@@ -12,4 +12,6 @@ public class CommentResp {
     private String membername;     // 用户名
     private Date commentTime;
     private String avatar;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private long moderationVersion;
 }

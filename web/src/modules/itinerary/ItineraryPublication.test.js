@@ -35,6 +35,26 @@ afterEach(() => {
 })
 
 describe('公开行程', () => {
+  it('待人工审核时提示尚未更新公开内容', async () => {
+    const router = await createTestRouter()
+    const api = {
+      publicationStatus: vi.fn().mockResolvedValue({ publicId: null }),
+      setPublication: vi.fn().mockResolvedValue({ reviewId: 'test-review', pendingReview: true }),
+    }
+    const wrapper = mount(ItineraryPublicationPanel, {
+      props: { itinerary: plan },
+      global: { plugins: [router], provide: { [itineraryHttpKey]: api } },
+    })
+    await flushPromises()
+    await button(wrapper, '预览并公开').trigger('click')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('已提交人工审核')
+    expect(wrapper.text()).toContain('审核通过前不会更新公开内容')
+    expect(wrapper.emitted('changed')).toBeUndefined()
+    wrapper.unmount()
+  })
   it('编辑并确认公开预览后才发送公开字段', async () => {
     const router = await createTestRouter()
     const api = {

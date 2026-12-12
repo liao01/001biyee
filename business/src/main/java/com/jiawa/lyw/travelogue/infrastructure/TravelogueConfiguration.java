@@ -6,6 +6,7 @@ import com.jiawa.lyw.itinerary.application.ItineraryOwnershipApplicationService;
 import com.jiawa.lyw.itineraryexecution.application.ItineraryExecutionApplicationService;
 import com.jiawa.lyw.travelogue.application.TravelogueApplication;
 import com.jiawa.lyw.travelogue.application.TravelogueGateway;
+import com.jiawa.lyw.moderation.application.ModerationSubmissionService;
 import org.apache.ibatis.annotations.Mapper;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.annotation.Value;
@@ -51,7 +52,8 @@ public class TravelogueConfiguration {
     @Bean
     TravelogueApplication travelogueApplication(TravelogueMapper mapper, TravelogueGateway gateway,
             ItineraryOwnershipApplicationService ownership, ItineraryExecutionApplicationService execution,
-            TravelogueApplication.Publisher publisher, ItineraryIdGenerator ids, ObjectMapper json, org.springframework.transaction.PlatformTransactionManager transactionManager) {
+            TravelogueApplication.Publisher publisher, ItineraryIdGenerator ids, ObjectMapper json,
+            org.springframework.transaction.PlatformTransactionManager transactionManager, ModerationSubmissionService moderation) {
         TravelogueApplication.Source source = new TravelogueApplication.Source() {
             public com.jiawa.lyw.itineraryexecution.domain.ExecutionComparison.Result completed(long actor, long itinerary) {
                 ownership.requireOwnership(actor, itinerary);
@@ -63,6 +65,6 @@ public class TravelogueConfiguration {
         var transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         transactions.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         return new TravelogueApplication(source, new MyBatisTravelogueRepository(mapper), gateway,
-                publisher, ids::nextId, json, transactions);
+                publisher, ids::nextId, json, transactions, moderation);
     }
 }

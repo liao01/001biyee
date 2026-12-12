@@ -7,6 +7,78 @@ describe('TraveloguePanel', () => {
     sessionStorage.clear()
     vi.stubGlobal('crypto', webcrypto)
   })
+  it('distinguishes hidden and visible posts without allowing a second publication', async () => {
+    const hidden = { id: '200', title: '受限游记', content: '正文', version: 2, postId: '400', publiclyVisible: false }
+    const restored = { ...hidden, id: '201', title: '恢复游记', postId: '401', publiclyVisible: true }
+    const api = { list: vi.fn().mockResolvedValue([hidden, restored]), categories: vi.fn().mockResolvedValue([]) }
+    const executionApi = { comparison: vi.fn().mockResolvedValue({ actual: [] }) }
+    const wrapper = mount(TraveloguePanel, { props: { itineraryId: '100', memberId: '42', api, executionApi } })
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text().startsWith('受限游记')).trigger('click')
+    expect(wrapper.text()).toContain('受限游记（当前未公开）')
+    expect(wrapper.text()).toContain('当前未公开，帖子编号：400')
+    expect(wrapper.text()).not.toContain('确认发布')
+    expect(wrapper.get('input[maxlength="255"]').element.disabled).toBe(true)
+    await wrapper.findAll('button').find(b => b.text().startsWith('恢复游记')).trigger('click')
+    expect(wrapper.text()).toContain('恢复游记（已发布）')
+    expect(wrapper.text()).toContain('已发布到社区，帖子编号：401')
+    wrapper.unmount()
+  })
+  it.each([true, false])('uses current visibility after publish or replay (initial visibility %s)', async initialVisibility => {
+    const draft = { id: '200', title: '游记', content: '正文', version: 1, postId: null }
+    const result = { ...draft, version: 2, postId: '400', publiclyVisible: initialVisibility }
+    const api = { list: vi.fn().mockResolvedValueOnce([draft]).mockResolvedValue([{ ...result, publiclyVisible: false }]),
+      categories: vi.fn().mockResolvedValue([{ code: 'FOOD', name: '美食' }]), publish: vi.fn().mockResolvedValue(result) }
+    const executionApi = { comparison: vi.fn().mockResolvedValue({ actual: [] }) }
+    const wrapper = mount(TraveloguePanel, { props: { itineraryId: '100', memberId: '42', api, executionApi } })
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '游记').trigger('click')
+    await wrapper.get('select').setValue('FOOD')
+    await wrapper.get('input[type=checkbox]').setValue(true)
+    await wrapper.findAll('button').find(b => b.text() === '确认发布').trigger('click')
+    await vi.waitFor(() => expect(api.publish).toHaveBeenCalledOnce())
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('已发布')
+    expect(wrapper.text()).toContain('当前未公开，帖子编号：400')
+    expect(wrapper.find('[role=alert]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+  it('shows a pending-review message instead of claiming publication', async () => {
+    const draft = { id: '200', title: '测试游记', content: '测试正文', version: 1, postId: null }
+    const api = { list: vi.fn().mockResolvedValue([draft]), categories: vi.fn().mockResolvedValue([{ code: 'FOOD', name: '美食' }]),
+      generate: vi.fn(), edit: vi.fn(), publish: vi.fn().mockResolvedValue({ ...draft, reviewId: 'test-review', pendingReview: true }) }
+    const executionApi = { comparison: vi.fn().mockResolvedValue({ actual: [] }) }
+    const wrapper = mount(TraveloguePanel, { props: { itineraryId: '100', memberId: '42', api, executionApi } })
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '测试游记').trigger('click')
+    await wrapper.get('select').setValue('FOOD')
+    await wrapper.get('input[type=checkbox]').setValue(true)
+    await wrapper.findAll('button').find(b => b.text() === '确认发布').trigger('click')
+    await vi.waitFor(() => expect(api.publish).toHaveBeenCalledOnce())
+    await flushPromises()
+    expect(wrapper.text()).toContain('已提交人工审核')
+    expect(wrapper.text()).not.toContain('游记已发布')
+    wrapper.unmount()
+  })
+  it('recovers a pending review after the publish response is lost', async () => {
+    const draft = { id: '200', title: '测试游记', content: '测试正文', version: 1, postId: null }
+    const api = { list: vi.fn().mockResolvedValue([draft]), categories: vi.fn().mockResolvedValue([{ code: 'FOOD', name: '美食' }]),
+      generate: vi.fn(), edit: vi.fn(), publish: vi.fn().mockRejectedValue(new Error('响应丢失')),
+      commandStatus: vi.fn().mockResolvedValue({ state: 'pending', draftId: '200', pendingReview: true }) }
+    const executionApi = { comparison: vi.fn().mockResolvedValue({ actual: [] }) }
+    const wrapper = mount(TraveloguePanel, { props: { itineraryId: '100', memberId: '42', api, executionApi } })
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '测试游记').trigger('click')
+    await wrapper.get('select').setValue('FOOD')
+    await wrapper.get('input[type=checkbox]').setValue(true)
+    await wrapper.findAll('button').find(b => b.text() === '确认发布').trigger('click')
+    await vi.waitFor(() => expect(api.publish).toHaveBeenCalledOnce())
+    await wrapper.findAll('button').find(b => b.text() === '检查草稿状态').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('已提交人工审核')
+    expect(wrapper.text()).not.toContain('放弃发布请求并重新填写')
+    wrapper.unmount()
+  })
   it('retains the command after a cancellation race and clears it only after a confirmed cancellation', async () => {
     const api = { list: vi.fn().mockResolvedValue([]), categories: vi.fn().mockResolvedValue([]),
       generate: vi.fn().mockRejectedValue(new Error('超时')), edit: vi.fn(), publish: vi.fn(),
@@ -40,6 +112,7 @@ describe('TraveloguePanel', () => {
     await wrapper.get('input[type=checkbox]').setValue(true)
     await wrapper.get('textarea').setValue('公开描述')
     await wrapper.findAll('button').find(b => b.text() === '生成草稿').trigger('click')
+    await vi.waitFor(() => expect(api.generate).toHaveBeenCalledOnce())
     await flushPromises()
     await wrapper.findAll('button').find(b => b.text() === '检查草稿状态').trigger('click')
     await flushPromises()

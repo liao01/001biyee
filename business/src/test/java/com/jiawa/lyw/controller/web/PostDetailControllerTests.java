@@ -53,6 +53,8 @@ class PostDetailControllerTests {
         ReflectionTestUtils.setField(postDetailService, "postMapperCust", postMapperCust);
         ReflectionTestUtils.setField(postDetailService, "postImageMapper", postImageMapper);
         ReflectionTestUtils.setField(postDetailService, "commentMapperCust", commentMapperCust);
+        ReflectionTestUtils.setField(postDetailService, "moderationVisibility",
+                (com.jiawa.lyw.moderation.application.ModerationVisibility) ignored -> java.util.Set.of());
         ReflectionTestUtils.setField(postDetailService, "userActionMapper", userActionMapper);
 
         PostController postController = new PostController();

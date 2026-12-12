@@ -26,6 +26,7 @@ import com.jiawa.lyw.resp.PostFollowResp;
 import com.jiawa.lyw.resp.PostInteractionResp;
 import com.jiawa.lyw.resp.PostResp;
 import com.jiawa.lyw.resp.PostViewerStateResp;
+import com.jiawa.lyw.moderation.application.ModerationVisibility;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,9 @@ public class PostDetailService {
 
     @Autowired
     private CommentMapperCust commentMapperCust;
+
+    @Autowired
+    private ModerationVisibility moderationVisibility;
 
     @Autowired
     private UserActionMapper userActionMapper;
@@ -93,7 +97,7 @@ public class PostDetailService {
         detail.setPost(post);
         detail.setAuthor(author);
         detail.setImages(images);
-        detail.setComments(comments);
+        detail.setComments(CommentService.visible(comments, moderationVisibility));
         detail.setInteractionCounts(counts);
         return detail;
     }

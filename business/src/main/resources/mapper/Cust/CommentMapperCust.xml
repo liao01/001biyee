@@ -13,6 +13,7 @@
         <result property="membername" column="membername"/>
         <result property="commentTime" column="comment_time"/>
         <result property="avatar" column="avatar"/> <!-- ✅ 新增头像映射 -->
+        <result property="moderationVersion" column="moderation_version"/>
     </resultMap>
 
     <select id="findCommentByPostId" resultMap="CommentRespMap">
@@ -20,6 +21,7 @@
         c.id AS id,
         c.user_id AS user_id,
         c.content AS comment_content,
+        c.moderation_version AS moderation_version,
         m.name AS membername,
         u.avatar AS avatar,              <!-- ✅ 新增头像 -->
         c.create_time AS comment_time
@@ -35,6 +37,7 @@
         c.id AS id,
         c.user_id AS user_id,
         c.content AS comment_content,
+        c.moderation_version AS moderation_version,
         m.name AS membername,
         u.avatar AS avatar,
         c.create_time AS comment_time
