@@ -72,3 +72,15 @@ ITINERARY_TRAVELOGUE_MIGRATION = MigrationSpec(
     apply_variable="apply_itinerary_travelogue_migration",
     schema_prefix="lyw_itinerary_travelogue_migration_test",
 )
+
+CONTENT_MODERATION_MIGRATION = MigrationSpec(
+    name="content_moderation",
+    apply_variable="apply_content_moderation_migration",
+    schema_prefix="lyw_content_moderation_migration_test",
+)
+
+COMMENT_MODERATION_VERSION_MIGRATION = MigrationSpec(
+    name="comment_moderation_version",
+    apply_variable="apply_comment_moderation_version_migration",
+    schema_prefix="lyw_comment_moderation_version_migration_test",
+)

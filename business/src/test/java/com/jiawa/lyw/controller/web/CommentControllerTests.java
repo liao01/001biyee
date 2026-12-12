@@ -9,6 +9,13 @@ import com.jiawa.lyw.mapper.CommentMapperCust;
 import com.jiawa.lyw.resp.CommentResp;
 import com.jiawa.lyw.resp.MemberLoginResp;
 import com.jiawa.lyw.service.CommentService;
+import com.jiawa.lyw.service.CommentModerationService;
+import com.jiawa.lyw.moderation.application.ModerationSubmissionService;
+import com.jiawa.lyw.moderation.application.ModerationReviewService;
+import com.jiawa.lyw.moderation.application.ContentRiskService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +51,9 @@ class CommentControllerTests {
     @Mock
     private CommentMapperCust commentMapperCust;
 
+    @Mock
+    private ModerationSubmissionService moderation;
+
     @BeforeEach
     void setUp() {
         CommentService commentService = new CommentService();
@@ -52,6 +62,8 @@ class CommentControllerTests {
 
         CommentController commentController = new CommentController();
         ReflectionTestUtils.setField(commentController, "commentService", commentService);
+        ReflectionTestUtils.setField(commentController, "commentModerationService",
+                new CommentModerationService(commentMapper, commentMapperCust, moderation, new ObjectMapper(), org.mockito.Mockito.mock(com.jiawa.lyw.moderation.application.ModerationPublicationHistory.class), entries -> java.util.Set.of()));
 
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
@@ -70,8 +82,8 @@ class CommentControllerTests {
     @Test
     void updateShouldRejectAUserWhoDoesNotOwnTheComment() throws Exception {
         loginAs(100L, "other-user");
-        when(commentMapper.updateByExampleSelective(any(Comment.class), any(CommentExample.class)))
-                .thenAnswer(invocation -> matchesStoredComment(invocation.getArgument(1)) ? 1 : 0);
+        when(moderation.find(any())).thenReturn(Optional.empty());
+        when(commentMapper.selectByPrimaryKey(COMMENT_ID)).thenReturn(storedComment("old content"));
 
         mockMvc.perform(post("/web/comment/update-comment")
                         .contentType("application/json")
@@ -79,6 +91,7 @@ class CommentControllerTests {
                                 {
                                   "id": 900,
                                   "userId": 200,
+                                  "commandId": "0f00a000-0000-4000-8000-000000000001",
                                   "content": "forged update"
                                 }
                                 """))
@@ -109,14 +122,9 @@ class CommentControllerTests {
     @Test
     void saveShouldIgnoreClientUserIdAndReturnTheCanonicalComment() throws Exception {
         loginAs(COMMENT_AUTHOR_ID, "comment-author");
-        AtomicReference<Comment> storedComment = new AtomicReference<>();
-        when(commentMapper.countByExample(any())).thenReturn(0L);
-        doAnswer(invocation -> {
-            storedComment.set(invocation.getArgument(0));
-            return 1;
-        }).when(commentMapper).insert(any(Comment.class));
-        when(commentMapperCust.findCommentById(any()))
-                .thenAnswer(invocation -> canonicalComment(storedComment.get()));
+        when(moderation.find(any())).thenReturn(Optional.empty());
+        when(commentMapperCust.lockPostStatus(300L)).thenReturn("1");
+        when(moderation.submit(any())).thenAnswer(invocation -> pending(invocation.getArgument(0)));
 
         mockMvc.perform(post("/web/comment/save-comment")
                         .contentType("application/json")
@@ -124,35 +132,24 @@ class CommentControllerTests {
                                 {
                                   "postId": 300,
                                   "userId": 999,
+                                  "commandId": "0f00a000-0000-4000-8000-000000000002",
                                   "content": "canonical content"
                                 }
                                 """))
-                .andExpect(status().isOk())
+                .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.content.id").isNotEmpty())
-                .andExpect(jsonPath("$.content.userId").value("200"))
-                .andExpect(jsonPath("$.content.membername").value("comment-author"))
-                .andExpect(jsonPath("$.content.avatar").value("/avatar/author.png"))
-                .andExpect(jsonPath("$.content.commentContent").value("canonical content"))
-                .andExpect(jsonPath("$.content.commentTime").isNotEmpty());
+                .andExpect(jsonPath("$.content.pendingReview").value(true));
+        org.mockito.Mockito.verify(commentMapper, org.mockito.Mockito.never()).insert(any());
     }
 
     @Test
     void updateShouldReturnTheCanonicalCommentForItsAuthor() throws Exception {
         loginAs(COMMENT_AUTHOR_ID, "comment-author");
-        Comment storedComment = storedComment("old content");
-        when(commentMapper.updateByExampleSelective(any(Comment.class), any(CommentExample.class)))
-                .thenAnswer(invocation -> {
-                    if (!matchesStoredComment(invocation.getArgument(1))) {
-                        return 0;
-                    }
-                    Comment changes = invocation.getArgument(0);
-                    storedComment.setContent(changes.getContent());
-                    storedComment.setCreateTime(changes.getCreateTime());
-                    return 1;
-                });
-        when(commentMapperCust.findCommentById(COMMENT_ID))
-                .thenAnswer(invocation -> canonicalComment(storedComment));
+        when(moderation.find(any())).thenReturn(Optional.empty());
+        when(commentMapper.selectByPrimaryKey(COMMENT_ID)).thenReturn(storedComment("old content"));
+        when(commentMapperCust.lockPostStatus(300L)).thenReturn("1");
+        when(commentMapperCust.lockComment(COMMENT_ID)).thenReturn(new CommentMapperCust.LockedComment(COMMENT_ID, 300L, COMMENT_AUTHOR_ID, "old content", 0));
+        when(moderation.submit(any())).thenAnswer(invocation -> pending(invocation.getArgument(0)));
 
         mockMvc.perform(post("/web/comment/update-comment")
                         .contentType("application/json")
@@ -160,17 +157,14 @@ class CommentControllerTests {
                                 {
                                   "id": 900,
                                   "userId": 999,
+                                  "commandId": "0f00a000-0000-4000-8000-000000000003",
                                   "content": "updated content"
                                 }
                                 """))
-                .andExpect(status().isOk())
+                .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.content.id").value("900"))
-                .andExpect(jsonPath("$.content.userId").value("200"))
-                .andExpect(jsonPath("$.content.membername").value("comment-author"))
-                .andExpect(jsonPath("$.content.avatar").value("/avatar/author.png"))
-                .andExpect(jsonPath("$.content.commentContent").value("updated content"))
-                .andExpect(jsonPath("$.content.commentTime").isNotEmpty());
+                .andExpect(jsonPath("$.content.pendingReview").value(true));
+        org.mockito.Mockito.verify(commentMapperCust, org.mockito.Mockito.never()).updateReviewed(any(), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test
@@ -204,6 +198,11 @@ class CommentControllerTests {
                     .anyMatch(criterion -> Long.valueOf(COMMENT_AUTHOR_ID).equals(criterion.getValue()));
             return idMatches && (!hasUserCriterion || userMatches);
         });
+    }
+
+    private ModerationSubmissionService.Submission pending(ModerationReviewService.Case candidate) {
+        return new ModerationSubmissionService.Submission(candidate,
+                new ContentRiskService.Assessment(candidate.candidate(), ContentRiskService.Risk.UNKNOWN, "待审核", ""), Instant.EPOCH);
     }
 
     private CommentResp canonicalComment(Comment comment) {

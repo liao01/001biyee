@@ -70,30 +70,30 @@ describe('帖子详情 HTTP adapter', () => {
         return {
           data: {
             success: true,
-            content: {
+            content: { pendingReview: false, comment: {
               id: '900',
               userId: '100',
               membername: '当前读者',
               avatar: '/uploads/commenter.png',
               commentContent: body.content,
               commentTime: '2026-08-26T09:00:00Z',
-            },
+            } },
           },
         }
       },
     }
     const adapter = createPostDetailHttp(http)
 
-    const created = await adapter.createComment('42', '新评论')
-    const updated = await adapter.updateComment('900', '修改后的评论')
+    const created = await adapter.createComment('42', '新评论', 'create-command')
+    const updated = await adapter.updateComment('900', '修改后的评论', 'update-command')
     const deletedId = await adapter.deleteComment('900')
 
     expect(created.avatar).toBe('/lyw/uploads/commenter.png')
     expect(updated.commentContent).toBe('修改后的评论')
     expect(deletedId).toBe('900')
     expect(calls).toEqual([
-      { url: '/lyw/web/comment/save-comment', body: { postId: '42', content: '新评论' } },
-      { url: '/lyw/web/comment/update-comment', body: { id: '900', content: '修改后的评论' } },
+      { url: '/lyw/web/comment/save-comment', body: { postId: '42', content: '新评论', commandId: 'create-command' } },
+      { url: '/lyw/web/comment/update-comment', body: { id: '900', content: '修改后的评论', commandId: 'update-command' } },
       { url: '/lyw/web/comment/del-comment', body: { id: '900' } },
     ])
   })

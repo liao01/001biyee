@@ -4,14 +4,38 @@ import { describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
+  success: vi.fn(),
+  warning: vi.fn(),
 }))
 
 vi.mock('axios', () => ({ default: { get: mocks.get, post: mocks.post } }))
+vi.mock('ant-design-vue', () => ({ message: { success: mocks.success, warning: mocks.warning, error: vi.fn() } }))
 vi.mock('../../utils/baseUrl', () => ({ BASE_URL: 'http://example.test' }))
 
 import UploadPost from './upload-post.vue'
 
 describe('发布页布局', () => {
+  it('重试返回未公开时保留草稿，不提示发布成功', async () => {
+    mocks.get.mockResolvedValue({ data: { success: true, content: [{ code: 'FOOD', name: '美食' }] } })
+    mocks.post.mockResolvedValue({ data: { success: true, content: { pendingReview: false, publiclyVisible: false } } })
+    const input = { props: ['value'], template: `<input :value="value" @input="$emit('update:value', $event.target.value)">` }
+    const wrapper = mount(UploadPost, { global: { stubs: {
+      'a-input': input, 'a-textarea': input, 'a-modal': true,
+      'a-upload': { template: `<button class="add" @click="$emit('update:fileList', [{url:'test.png'}])">添加</button>` },
+    } } })
+    await flushPromises()
+    await wrapper.get('#post-title').setValue('测试数据标题')
+    await wrapper.get('#post-content').setValue('测试数据正文')
+    await wrapper.get('input[type=radio]').setValue()
+    await wrapper.get('.add').trigger('click')
+    await wrapper.get('.publish-page__submit').trigger('click')
+    await flushPromises()
+    expect(mocks.post).toHaveBeenCalledOnce()
+    expect(mocks.success).not.toHaveBeenCalled()
+    expect(mocks.warning).toHaveBeenCalledWith(expect.stringContaining('未公开'))
+    expect(wrapper.get('#post-title').element.value).toBe('测试数据标题')
+  })
+
   it('采用写作与发布设置双栏，并只保留一个发布动作', async () => {
     mocks.get.mockResolvedValue({
       data: {

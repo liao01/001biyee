@@ -24,7 +24,7 @@ class TravelogueControllerTests {
         when(service.generate(eq(42L), eq(100L), any(), any()))
                 .thenReturn(new TravelogueDraft(101, 100, 42, "标题", "正文", "run", "model", 1, null));
         CurrentMemberProvider current = () -> 42L;
-        var mvc = MockMvcBuilders.standaloneSetup(new TravelogueController(service, current))
+        var mvc = MockMvcBuilders.standaloneSetup(new TravelogueController(service, current, ids -> java.util.Set.of()))
                 .setMessageConverters(new org.springframework.http.converter.json.MappingJackson2HttpMessageConverter(
                         new ObjectMapper().findAndRegisterModules())).build();
 
@@ -35,6 +35,7 @@ class TravelogueControllerTests {
                                 """))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.content.id").value("101"))
+                .andExpect(jsonPath("$.content.publiclyVisible").value(false))
                 .andExpect(jsonPath("$.content.postId").doesNotExist());
     }
 }

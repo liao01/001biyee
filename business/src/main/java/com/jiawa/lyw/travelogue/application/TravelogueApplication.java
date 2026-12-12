@@ -3,8 +3,14 @@ package com.jiawa.lyw.travelogue.application;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jiawa.lyw.itineraryexecution.domain.ExecutionComparison;
 import com.jiawa.lyw.travelogue.domain.TravelogueDraft;
+import com.jiawa.lyw.moderation.application.ContentRiskService;
+import com.jiawa.lyw.moderation.application.ModerationPermit;
+import com.jiawa.lyw.moderation.application.ModerationReviewService;
+import com.jiawa.lyw.moderation.application.ModerationSubmissionService;
+import com.jiawa.lyw.moderation.application.ModerationTarget;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.charset.StandardCharsets;
@@ -17,7 +23,7 @@ import java.util.UUID;
 import java.util.function.LongSupplier;
 
 /** Coordinates the private draft lifecycle. Source must lock and authorize the completed itinerary. */
-public class TravelogueApplication {
+public class TravelogueApplication implements ModerationTarget {
     private final Source source;
     private final Repository repository;
     private final TravelogueGateway gateway;
@@ -25,14 +31,21 @@ public class TravelogueApplication {
     private final LongSupplier ids;
     private final ObjectMapper json;
     private final TransactionOperations transactions;
+    private final ModerationSubmissionService moderation;
 
     public TravelogueApplication(Source source, Repository repository, TravelogueGateway gateway,
                                 Publisher publisher, LongSupplier ids, ObjectMapper json) {
-        this(source, repository, gateway, publisher, ids, json, TransactionOperations.withoutTransaction());
+        this(source, repository, gateway, publisher, ids, json, TransactionOperations.withoutTransaction(), null);
     }
 
     public TravelogueApplication(Source source, Repository repository, TravelogueGateway gateway,
                                 Publisher publisher, LongSupplier ids, ObjectMapper json, TransactionOperations transactions) {
+        this(source, repository, gateway, publisher, ids, json, transactions, null);
+    }
+
+    public TravelogueApplication(Source source, Repository repository, TravelogueGateway gateway,
+                                Publisher publisher, LongSupplier ids, ObjectMapper json, TransactionOperations transactions,
+                                ModerationSubmissionService moderation) {
         this.transactions = transactions;
         this.source = source;
         this.repository = repository;
@@ -40,6 +53,7 @@ public class TravelogueApplication {
         this.publisher = publisher;
         this.ids = ids;
         this.json = json;
+        this.moderation = moderation;
     }
 
     @Transactional
@@ -52,15 +66,34 @@ public class TravelogueApplication {
     public CommandStatus status(long actor, long itinerary, UUID commandId) {
         if (commandId == null) throw new IllegalArgumentException("请求标识不能为空");
         source.authorize(actor, itinerary);
-        return repository.status(commandId, actor, itinerary);
+        var result = repository.status(commandId, actor, itinerary);
+        if (!"missing".equals(result.state())) return result;
+        var pending = reviewSubmission(actor, itinerary, commandId);
+        if (pending.isEmpty()) return result;
+        var entry = pending.get().reviewCase();
+        String draftId = entry.target().substring(entry.target().indexOf(':') + 1);
+        return switch (entry.state()) {
+            case PENDING -> new CommandStatus("pending", draftId, true, false);
+            case RESTRICTED, DELETED -> new CommandStatus("cancelled", draftId, false, true);
+            case PASSED, APPROVED -> throw new IllegalStateException("游记发布状态不可用");
+        };
     }
 
     @Transactional
     public CommandStatus cancel(long actor, long itinerary, UUID commandId) {
         if (commandId == null) throw new IllegalArgumentException("请求标识不能为空");
         source.authorize(actor, itinerary);
+        if (moderation != null && moderation.find(commandId).isPresent())
+            throw new IllegalStateException("游记审核状态已变化，请重新检查");
         repository.cancel(commandId, actor, itinerary);
         return new CommandStatus("cancelled", null);
+    }
+
+    private Optional<ModerationSubmissionService.Submission> reviewSubmission(long actor, long itinerary, UUID commandId) {
+        if (moderation == null) return Optional.empty();
+        return moderation.find(commandId).filter(item -> item.reviewCase().candidate().authorId() == actor
+                && item.reviewCase().candidate().kind() == ContentRiskService.Kind.TRAVELOGUE
+                && item.reviewCase().target().startsWith(itinerary + ":"));
     }
 
     @Transactional
@@ -132,23 +165,88 @@ public class TravelogueApplication {
         return edited;
     }
 
-    @Transactional
-    public TravelogueDraft publish(long actor, long itinerary, long draftId, UUID commandId,
-                                   long version, boolean confirmed, String category) {
+    public record PublishResult(TravelogueDraft draft, UUID reviewId, boolean pendingReview) {
+        public Long postId() { return draft.postId(); }
+    }
+
+    private record PublicationCommand(long itineraryId, long draftId, long version, boolean confirmed, String category) { }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PublishResult publish(long actor, long itinerary, long draftId, UUID commandId,
+                                 long version, boolean confirmed, String category) {
         source.completed(actor, itinerary);
         if (category == null || category.isBlank()) throw new IllegalArgumentException("请选择帖子分类");
         String hash = hash(List.of(draftId, version, confirmed, category));
         var replay = replay(commandId, actor, itinerary, "publish", hash);
-        if (replay.isPresent()) return requireDraft(replay.get().draftId(), actor, itinerary);
-        repository.reserve(new StoredCommand(commandId, actor, itinerary, "publish", hash, 0, null));
+        if (replay.isPresent()) return new PublishResult(requireDraft(replay.get().draftId(), actor, itinerary), commandId, false);
         var draft = requireDraft(draftId, actor, itinerary);
         var publication = draft.preparePublication(actor, version, confirmed);
-        long postId = publisher.publish(actor, category, publication.title(), publication.content());
-        var published = new TravelogueDraft(draft.id(), draft.itineraryId(), draft.authorId(), draft.title(),
-                draft.content(), draft.runId(), draft.modelName(), draft.version() + 1, postId);
-        repository.replace(published);
-        repository.record(new StoredCommand(commandId, actor, itinerary, "publish", hash, draft.id(), postId));
-        return published;
+        publisher.validateCategory(category);
+        if (moderation == null) throw new IllegalStateException("内容审核不可用");
+        var candidate = new ContentRiskService.Candidate(commandId, actor, ContentRiskService.Kind.TRAVELOGUE,
+                publication.title(), publication.content());
+        var payload = new PublicationCommand(itinerary, draftId, version, confirmed, category);
+        final String serialized;
+        try { serialized = json.writeValueAsString(payload); }
+        catch (com.fasterxml.jackson.core.JsonProcessingException error) { throw new IllegalArgumentException("审核候选无效"); }
+        var entry = new ModerationReviewService.Case(candidate, itinerary + ":" + draftId, version, serialized,
+                ModerationReviewService.State.PENDING);
+        var submitted = moderation.submit(entry);
+        boolean pending = submitted.reviewCase().state() == ModerationReviewService.State.PENDING;
+        return new PublishResult(pending ? draft : requireDraft(draftId, actor, itinerary), commandId, pending);
+    }
+
+    @Override
+    public ContentRiskService.Kind kind() { return ContentRiskService.Kind.TRAVELOGUE; }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void apply(ModerationReviewService.Case reviewed, ModerationReviewService.Action action, ModerationPermit permit) {
+        permit.require(reviewed, action);
+        if (reviewed.candidate().kind() != ContentRiskService.Kind.TRAVELOGUE)
+            throw new IllegalArgumentException("审核候选无效");
+        try {
+            var request = json.readValue(reviewed.candidatePayload(), PublicationCommand.class);
+            if (!reviewed.target().equals(request.itineraryId() + ":" + request.draftId())
+                    || reviewed.sourceVersion() != request.version()) throw new IllegalArgumentException("审核候选无效");
+            boolean approving = action == ModerationReviewService.Action.APPROVE;
+            if (!approving && reviewed.state() == ModerationReviewService.State.PENDING) return;
+            if (approving) source.completed(reviewed.candidate().authorId(), request.itineraryId());
+            String hash = hash(List.of(request.draftId(), request.version(), request.confirmed(), request.category()));
+            var publishedCommand = replay(reviewed.candidate().id(), reviewed.candidate().authorId(), request.itineraryId(), "publish", hash);
+            // A restricted, never-published candidate must not affect the same draft released by another command.
+            if (!approving && publishedCommand.isEmpty()) {
+                if (reviewed.state() == ModerationReviewService.State.RESTRICTED) return;
+                throw new IllegalStateException("游记发布记录不存在");
+            }
+            var draft = requireDraft(request.draftId(), reviewed.candidate().authorId(), request.itineraryId());
+            if (publishedCommand.isPresent()) {
+                var prior = publishedCommand.get();
+                if (!request.confirmed() || prior.draftId() != draft.id() || prior.postId() == null
+                        || !prior.postId().equals(draft.postId()) || draft.version() != request.version() + 1
+                        || !draft.title().equals(reviewed.candidate().title()) || !draft.content().equals(reviewed.candidate().content()))
+                    throw new IllegalStateException("公开游记已变更");
+                if (!approving) {
+                    publisher.moderate(draft.authorId(), prior.postId(), draft.title(), draft.content(), action);
+                } else if (reviewed.state() == ModerationReviewService.State.RESTRICTED) {
+                    publisher.validateCategory(request.category());
+                    publisher.restore(draft.authorId(), prior.postId(), request.category(), draft.title(), draft.content());
+                }
+                return;
+            }
+            var publication = draft.preparePublication(reviewed.candidate().authorId(), request.version(), request.confirmed());
+            if (!publication.title().equals(reviewed.candidate().title()) || !publication.content().equals(reviewed.candidate().content()))
+                throw new IllegalStateException("审核候选已变更");
+            publisher.validateCategory(request.category());
+            repository.reserve(new StoredCommand(reviewed.candidate().id(), reviewed.candidate().authorId(), request.itineraryId(), "publish", hash, 0, null));
+            long postId = publisher.publish(reviewed.candidate().authorId(), request.category(), publication.title(), publication.content());
+            var published = new TravelogueDraft(draft.id(), draft.itineraryId(), draft.authorId(), draft.title(),
+                    draft.content(), draft.runId(), draft.modelName(), draft.version() + 1, postId);
+            repository.replace(published);
+            repository.record(new StoredCommand(reviewed.candidate().id(), reviewed.candidate().authorId(), request.itineraryId(), "publish", hash, draft.id(), postId));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
+            throw new IllegalArgumentException("审核候选无效");
+        }
     }
 
     private TravelogueDraft requireDraft(long id, long actor, long itinerary) {
@@ -201,9 +299,20 @@ public class TravelogueApplication {
         void replace(TravelogueDraft draft);
         void record(StoredCommand command);
     }
-    public record CommandStatus(String state, String draftId) { }
+    public record CommandStatus(String state, String draftId, boolean pendingReview, boolean reviewRejected) {
+        public CommandStatus(String state, String draftId) { this(state, draftId, false, false); }
+    }
     public record EditResult(String title, String content, long version) { }
-    public interface Publisher { long publish(long actor, String category, String title, String content); }
+    public interface Publisher {
+        long publish(long actor, String category, String title, String content);
+        default void validateCategory(String category) { }
+        default void restore(long actor, long postId, String category, String title, String content) {
+            throw new IllegalStateException("游记恢复不可用");
+        }
+        default void moderate(long actor, long postId, String title, String content, ModerationReviewService.Action action) {
+            throw new IllegalStateException("游记处置不可用");
+        }
+    }
     public record StoredCommand(UUID commandId, long actor, long itinerary, String operation,
                                 String hash, long draftId, Long postId) { }
 }

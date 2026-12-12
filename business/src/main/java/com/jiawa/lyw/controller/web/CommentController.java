@@ -6,6 +6,10 @@ import com.jiawa.lyw.req.CommentfinndReq;
 import com.jiawa.lyw.resp.CommentResp;
 import com.jiawa.lyw.resp.CommonResp;
 import com.jiawa.lyw.service.CommentService;
+import com.jiawa.lyw.service.CommentModerationService;
+import com.jiawa.lyw.context.LoginMemberContext;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +24,9 @@ public class CommentController {
     @Autowired
     private CommentService commentService;
 
+    @Autowired
+    private CommentModerationService commentModerationService;
+
 
     /**
      * 保存评论信息
@@ -28,8 +35,9 @@ public class CommentController {
      * @return 包含服务端正式评论的通用响应对象
      */
     @PostMapping("/save-comment")
-    public CommonResp<CommentResp> saveComment(@RequestBody @Valid CommentReq req) {
-        return new CommonResp<>(commentService.saveComment(req));
+    public ResponseEntity<CommonResp<CommentModerationService.Outcome>> saveComment(@RequestBody @Valid CommentReq req) {
+        var result = commentModerationService.submit(LoginMemberContext.getId(), req.getCommandId(), null, req.getPostId(), req.getContent());
+        return ResponseEntity.status(result.pendingReview() ? 202 : 200).header(HttpHeaders.CACHE_CONTROL, "no-store").body(new CommonResp<>(result));
     }
 
     @GetMapping("/findall-comment")
@@ -46,7 +54,9 @@ public class CommentController {
     }
 
     @PostMapping("/update-comment")
-    public CommonResp<CommentResp> updateComment(@RequestBody @Valid CommentReq req) {
-        return new CommonResp<>(commentService.updateComment(req));
+    public ResponseEntity<CommonResp<CommentModerationService.Outcome>> updateComment(@RequestBody @Valid CommentReq req) {
+        if (req.getId() == null) throw new IllegalArgumentException("评论标识不能为空");
+        var result = commentModerationService.submit(LoginMemberContext.getId(), req.getCommandId(), req.getId(), null, req.getContent());
+        return ResponseEntity.status(result.pendingReview() ? 202 : 200).header(HttpHeaders.CACHE_CONTROL, "no-store").body(new CommonResp<>(result));
     }
 }

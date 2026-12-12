@@ -34,12 +34,13 @@ public class ItineraryPublicationController {
     }
 
     @PutMapping("/web/itineraries/{itineraryId}/publication")
-    public ResponseEntity<CommonResp<Void>> changePublication(
+    public ResponseEntity<CommonResp<ItineraryPublicationApplicationService.PublicationOutcome>> changePublication(
             @PathVariable long itineraryId,
             @RequestBody ItineraryHttpModels.CommandRequest<ItineraryCommands.ChangePublication> request
     ) {
-        publications.changePublication(currentMember.memberId(), itineraryId, request.envelope(request.payload()));
-        return ok(null);
+        var result = publications.changePublication(currentMember.memberId(), itineraryId, request.envelope(request.payload()));
+        return ResponseEntity.status(result.pendingReview() ? 202 : 200).header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(new CommonResp<>(result));
     }
 
     @GetMapping("/web/public-itineraries/{publicId}")

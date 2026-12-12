@@ -19,7 +19,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
 
-public class DefaultIdentityApplicationService implements IdentityApplicationService, MemberDirectoryApplicationService {
+public class DefaultIdentityApplicationService implements IdentityApplicationService, MemberDirectoryApplicationService, MemberPublicationAuthorization {
     private final IdentityMapper mapper;
     private final PasswordHasher passwords;
     private final RefreshSessionService sessions;
@@ -39,6 +39,14 @@ public class DefaultIdentityApplicationService implements IdentityApplicationSer
         this.oneTimeTokens = oneTimeTokens;
         this.mail = mail;
         this.currentMember = currentMember;
+    }
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void requireActiveForPublication(long memberId) {
+        MemberAccount account = mapper.findAccountByIdForUpdate(memberId);
+        if (account == null || account.accountStatus() != MemberAccount.AccountStatus.ACTIVE || account.emailVerifiedAt() == null)
+            throw new IllegalStateException("发布者账户不可用");
     }
 
     @Override
