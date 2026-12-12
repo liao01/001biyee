@@ -382,6 +382,41 @@ describe('帖子详情', () => {
     expect(wrapper.find('button[aria-label="关注作者"]').exists()).toBe(false)
   })
 
+  it('待审评论不会作为公开评论展示', async () => {
+    const http = {
+      getPublicDetail: async () => ({ post: { id: '42', title: '测试', description: '' }, author: { id: '7', name: '作者' }, images: [], comments: [], interactionCounts: { like: 0, favorite: 0 } }),
+      getViewerState: async () => ({ viewerId: '100', liked: false, favorited: false, followed: false, selfAuthor: false }),
+      createComment: async () => ({ pendingReview: true, reviewId: 'test-review' }),
+    }
+    const wrapper = mount(PostDetail, { props: { open: true, postId: '42' }, global: { provide: { [postDetailHttpKey]: http } } })
+    await flushPromises()
+    await wrapper.get('textarea[aria-label="添加评论内容"]').setValue('待审评论')
+    await wrapper.get('button[aria-label="发布评论"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('评论已提交审核，通过后公开。')
+    expect(wrapper.findAll('li[data-comment-id]')).toHaveLength(0)
+  })
+
+  it('评论请求丢失响应后重试使用同一命令标识', async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error('网络中断')).mockResolvedValueOnce({ pendingReview: true, reviewId: 'test-review' })
+    const http = {
+      getPublicDetail: async () => ({ post: { id: '42', title: '测试', description: '' }, author: { id: '7', name: '作者' }, images: [], comments: [], interactionCounts: { like: 0, favorite: 0 } }),
+      getViewerState: async () => ({ viewerId: '100', liked: false, favorited: false, followed: false, selfAuthor: false }),
+      createComment: send,
+    }
+    const wrapper = mount(PostDetail, { props: { open: true, postId: '42' }, global: { provide: { [postDetailHttpKey]: http } } })
+    await flushPromises()
+    await wrapper.get('textarea[aria-label="添加评论内容"]').setValue('测试数据-评论')
+    await wrapper.get('button[aria-label="发布评论"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('评论发布失败，请重试')
+    await wrapper.get('button[aria-label="发布评论"]').trigger('click')
+    await flushPromises()
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[0][2]).toBe(send.mock.calls[1][2])
+    expect(wrapper.text()).toContain('评论已提交审核，通过后公开。')
+  })
+
   it('新增评论后立即展示服务端返回的正式评论', async () => {
     const http = {
       async getPublicDetail() {

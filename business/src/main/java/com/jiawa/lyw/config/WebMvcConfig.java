@@ -18,7 +18,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         log.info("静态资源映射加载...");
-        registry.addResourceHandler("/uploads/**")
-                .addResourceLocations(storageProperties.resourceLocation().toString());
+        registry.addResourceHandler("/uploads/avatar/**")
+                .addResourceLocations(directoryLocation(storageProperties.avatarsDir()));
+        registry.addResourceHandler("/uploads/location/**")
+                .addResourceLocations(directoryLocation(storageProperties.locationsDir()));
+    }
+
+    private static String directoryLocation(java.nio.file.Path path) {
+        String location = path.toUri().toString();
+        return location.endsWith("/") ? location : location + "/";
     }
 }

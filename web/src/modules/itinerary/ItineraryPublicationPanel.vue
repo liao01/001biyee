@@ -6,6 +6,7 @@
     </div>
     <p v-if="loading" role="status">正在读取公开状态…</p>
     <p v-if="error" class="itinerary-operation-error" role="alert">{{ error }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
     <button v-if="!ready && !loading" class="travel-secondary-button" type="button" @click="load">重试</button>
     <div v-if="ready && publicId" class="itinerary-inline-actions">
       <RouterLink class="travel-secondary-button" :to="{ name: 'public-itinerary', params: { publicId } }">
@@ -70,6 +71,7 @@ const loading = ref(false)
 const ready = ref(false)
 const busy = ref(false)
 const error = ref('')
+const notice = ref('')
 const review = ref(null)
 const stale = computed(() => review.value && review.value.version !== props.itinerary.version)
 let pendingCommand
@@ -109,10 +111,15 @@ const save = async (published) => {
   busy.value = true
   emit('busy', true)
   error.value = ''
+  notice.value = ''
   try {
-    await api.setPublication(props.itinerary.id, { expectedVersion, payload, commandId: pendingCommand.commandId })
+    const result = await api.setPublication(props.itinerary.id, { expectedVersion, payload, commandId: pendingCommand.commandId })
     pendingCommand = undefined
     review.value = null
+    if (result?.pendingReview) {
+      notice.value = '已提交人工审核，审核通过前不会更新公开内容。'
+      return
+    }
     emit('changed')
     await load()
   } catch (cause) {

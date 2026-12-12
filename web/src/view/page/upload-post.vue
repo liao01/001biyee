@@ -6,7 +6,7 @@
         <h1 class="travel-page__title">发布一段新的旅行</h1>
         <p class="travel-page__subtitle">用真实的图片与文字，记录值得再次抵达的风景。</p>
       </div>
-      <span class="publish-page__draft-state">内容将直接公开发布</span>
+      <span class="publish-page__draft-state">内容经审核后公开</span>
     </header>
 
     <section class="publish-editor">
@@ -30,7 +30,7 @@
             </div>
             <span>{{ fileList.length }}/8</span>
           </div>
-          <a-upload v-model:file-list="fileList" :custom-request="handleUpload" list-type="picture-card" accept="image/*" @preview="handlePreview">
+          <a-upload v-model:file-list="fileList" :custom-request="handleUpload" list-type="picture-card" accept="image/png,image/jpeg,image/gif,image/webp" :max-count="8" @preview="handlePreview">
             <div v-if="fileList.length < 8">
               <PlusOutlined />
               <div class="publish-page__upload-copy">添加图片</div>
@@ -96,6 +96,8 @@ const fileList = ref([])
 const previewVisible = ref(false)
 const previewImage = ref('')
 const previewTitle = ref('')
+let pendingCommand = null
+let pendingPayload = null
 
 const categoryDescriptions = {
   CITY_WALK: '城市街区、人文路线与周末漫游',
@@ -125,9 +127,13 @@ const handlePreview = async file => {
 
 const handleUpload = async ({ file, onSuccess, onError }) => {
   try {
+    if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      throw new Error('仅支持不超过 2 MiB 的 PNG、JPEG、GIF 或 WebP 图片')
+    }
     file.url = await getBase64(file)
     onSuccess()
   } catch (error) {
+    message.warning(error.message || '图片上传失败')
     onError(error)
   }
 }
@@ -139,6 +145,10 @@ const imagePayload = async () => Promise.all(fileList.value.map(async (file, ind
 })))
 
 const submitPost = async () => {
+  if (fileList.value.reduce((total, file) => total + (file.originFileObj?.size || file.size || 0), 0) > 4 * 1024 * 1024) {
+    message.warning('图片总大小不能超过 4 MiB')
+    return
+  }
   const validationMessage = validatePostDraft({ title: title.value, content: content.value, categoryCode: categoryCode.value, images: fileList.value })
   if (validationMessage) {
     message.warning(validationMessage)
@@ -148,12 +158,21 @@ const submitPost = async () => {
   submitting.value = true
   try {
     const postData = buildPostPayload({ title: title.value, content: content.value, categoryCode: categoryCode.value, images: await imagePayload() })
+    const signature = JSON.stringify(postData)
+    if (signature !== pendingPayload) { pendingPayload = signature; pendingCommand = crypto.randomUUID() }
+    postData.commandId = pendingCommand
     const { data } = await axios.post(`${baseUrl}/web/post/post-save`, postData, { headers: { 'Content-Type': 'application/json' } })
     if (!data.success) {
       message.error(data.message || '发布失败')
       return
     }
-    message.success('发布成功')
+    if (!data.content?.pendingReview && data.content?.publiclyVisible !== true) {
+      message.warning('这次提交的帖子当前未公开，已保留草稿')
+      return
+    }
+    message.success(data.content.pendingReview ? '已提交审核，通过后公开' : '发布成功')
+    pendingCommand = null
+    pendingPayload = null
     title.value = ''
     content.value = ''
     categoryCode.value = ''

@@ -44,6 +44,9 @@
           <span>用户管理</span>
         </router-link>
       </a-menu-item>
+      <a-menu-item key="/home/moderation">
+        <router-link to="/home/moderation"><SafetyOutlined /><span>内容审核</span></router-link>
+      </a-menu-item>
     </a-menu>
   </a-layout-sider>
 </template>
@@ -54,7 +57,8 @@ import { useRoute } from "vue-router";
 import {
   PieChartOutlined,
   DesktopOutlined,
-  UserOutlined
+  UserOutlined,
+  SafetyOutlined
 } from '@ant-design/icons-vue';
 
 const collapsed = ref(false)

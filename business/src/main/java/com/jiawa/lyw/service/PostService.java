@@ -1,6 +1,5 @@
 package com.jiawa.lyw.service;
 
-import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
@@ -22,7 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
-import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -64,18 +62,21 @@ public class PostService {
     @Resource
     private UserFollowService userFollowService;
 
-    @Transactional
-    public void savePost(PostReq req) throws IOException {
+    void saveApproved(PostReq req, long authorId, long postID) throws IOException {
         postCategoryService.requireEnabled(req.getCategoryCode());
+        List<PostReq.PostImage> images = req.getImages();
+        if (images == null || images.isEmpty() || images.size() > 8) throw new BusinessException(BusinessExceptionEnum.IMAGE_NO_ERROR);
+        var decoded = images.stream().map(img -> PostImageInput.decode(img.getImageUrl())).toList();
+        if (decoded.stream().mapToLong(image -> image.bytes().length).sum() > 4L * 1024 * 1024)
+            throw new IllegalArgumentException("图片总大小不能超过 4 MiB");
 
         Date now = new Date();
-        long postID = IdUtil.getSnowflakeNextId();
 
         log.info("开始保存帖子开始:{}", postID);
 
         Post post = new Post();
         post.setId(postID);
-        post.setUserId(LoginMemberContext.getId());
+        post.setUserId(authorId);
         post.setTitle(req.getTitle());
         post.setContent(req.getContent());
         post.setStatus(PostStatusEnum.OPEN.getCode());
@@ -84,50 +85,28 @@ public class PostService {
         post.setUpdateTime(now);
         postMapper.insert(post);
 
-        List<PostReq.PostImage> images = req.getImages();
-        if (images == null || images.isEmpty()) {
-            throw new BusinessException(BusinessExceptionEnum.IMAGE_NO_ERROR);
-        }
-
         log.info("保存帖子图片开始:{}", postID);
         Path uploadDir = storageProperties.postsDir();
         Files.createDirectories(uploadDir);
 
-        for (PostReq.PostImage img : images) {
-            String imageUrl = img.getImageUrl();
-            if (imageUrl == null || imageUrl.isEmpty()) continue;
-
-            // 用 UUID 生成唯一文件名
-            String newFileName = java.util.UUID.randomUUID().toString().replace("-", "");
-
-            try {
-                if (imageUrl.startsWith("data:image")) {
-                    // Base64 图片
-                    String[] parts = imageUrl.split(",");
-                    String base64Data = parts[1];
-                    byte[] data = java.util.Base64.getDecoder().decode(base64Data);
-
-                    // 自动判断后缀
-                    String suffix = ".png";
-                    if (parts[0].contains("jpeg")) suffix = ".jpg";
-                    else if (parts[0].contains("gif")) suffix = ".gif";
-
-                    newFileName += suffix;
-                    FileUtil.writeBytes(data, uploadDir.resolve(newFileName).toFile());
-                } else {
-                    // URL 下载
-                    String suffix = "";
-                    if (imageUrl.contains(".")) {
-                        suffix = imageUrl.substring(imageUrl.lastIndexOf("."));
+        var createdFiles = new java.util.ArrayList<Path>();
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED) for (Path file : createdFiles) {
+                        try { Files.deleteIfExists(file); } catch (IOException failure) { log.warn("清理回滚图片失败", failure); }
                     }
-                    newFileName += suffix;
-                    FileUtil.writeFromStream(new URL(imageUrl).openStream(), uploadDir.resolve(newFileName).toFile());
                 }
-
-            } catch (IOException e) {
-                log.error("图片处理失败: {}", imageUrl, e);
-                throw new BusinessException(BusinessExceptionEnum.IMAGE_NOT_ERROR);
-            }
+            });
+        }
+        for (int i = 0; i < images.size(); i++) {
+            PostReq.PostImage img = images.get(i);
+            var image = decoded.get(i);
+            String newFileName = java.util.UUID.randomUUID().toString().replace("-", "") + image.suffix();
+            Path destination = uploadDir.resolve(newFileName);
+            Files.createFile(destination);
+            createdFiles.add(destination);
+            Files.write(destination, image.bytes(), java.nio.file.StandardOpenOption.WRITE);
 
             // 保存到数据库
             PostImage postImage = new PostImage();
@@ -168,9 +147,18 @@ public class PostService {
         }
 
         // Redis 今日新增帖子数 +1
-        String key = "post:count:" + LocalDate.now();
-        stringRedisTemplate.opsForValue().increment(key);
-        stringRedisTemplate.expire(key, 7, TimeUnit.DAYS);
+        Runnable increment = () -> {
+            try {
+                String key = "post:count:" + LocalDate.now();
+                stringRedisTemplate.opsForValue().increment(key);
+                stringRedisTemplate.expire(key, 7, TimeUnit.DAYS);
+            } catch (RuntimeException failure) { log.warn("帖子计数缓存更新失败"); }
+        };
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override public void afterCommit() { increment.run(); }
+            });
+        } else increment.run();
 
         log.info("保存帖子结束:{}", postID);
     }

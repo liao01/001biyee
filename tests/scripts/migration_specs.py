@@ -78,3 +78,15 @@ TRAVEL_PREFERENCE_MIGRATION = MigrationSpec(
     apply_variable="apply_travel_preference_migration",
     schema_prefix="lyw_travel_preference_migration_test",
 )
+
+CONTENT_MODERATION_MIGRATION = MigrationSpec(
+    name="content_moderation",
+    apply_variable="apply_content_moderation_migration",
+    schema_prefix="lyw_content_moderation_migration_test",
+)
+
+COMMENT_MODERATION_VERSION_MIGRATION = MigrationSpec(
+    name="comment_moderation_version",
+    apply_variable="apply_comment_moderation_version_migration",
+    schema_prefix="lyw_comment_moderation_version_migration_test",
+)

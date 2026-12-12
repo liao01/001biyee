@@ -11,6 +11,9 @@ import com.jiawa.lyw.identity.api.IdentityExceptionHandler;
 import com.jiawa.lyw.identity.infrastructure.IdentityConfiguration;
 import com.jiawa.lyw.identity.infrastructure.IdentityMailGateway;
 import com.jiawa.lyw.itinerary.infrastructure.ItineraryConfiguration;
+import com.jiawa.lyw.moderation.infrastructure.ModerationConfiguration;
+import com.jiawa.lyw.moderation.application.ContentRiskService;
+import com.jiawa.lyw.moderation.application.ModerationReviewService;
 import com.jiawa.lyw.itinerary.application.ItineraryCommands;
 import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService;
 import com.jiawa.lyw.itinerary.application.PublicItineraryWithdrawn;
@@ -61,6 +64,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -83,6 +87,7 @@ class ItineraryHttpIT {
     private static final MySqlIntegrationDatabase DATABASE = new MySqlIntegrationDatabase();
     private static final String TEST_PREFIX = "IT-TEST-#17-";
     private static volatile java.util.List<PublicSearchDocument> indexedCandidates = java.util.List.of();
+    private static volatile ContentRiskService.Risk moderationRisk = ContentRiskService.Risk.LOW;
     private static final java.util.List<UUID> withdrawnEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final String PLACE_TEST_PREFIX = "IT-TEST-#19-";
 
@@ -94,6 +99,8 @@ class ItineraryHttpIT {
     private ItineraryPlaceApplicationService places;
     @Autowired
     private ItineraryPublicationApplicationService publications;
+    @Autowired
+    private ModerationReviewService reviewService;
     private MockMvc mvc;
     private JdbcTemplate jdbc;
     private ObjectMapper json;
@@ -101,6 +108,7 @@ class ItineraryHttpIT {
 
     @BeforeEach
     void prepareAccounts() {
+        moderationRisk = ContentRiskService.Risk.LOW;
         indexedCandidates = java.util.List.of();
         withdrawnEvents.clear();
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
@@ -168,6 +176,167 @@ class ItineraryHttpIT {
         performJson(get("/web/itineraries/{id}", "999999999"), otherAccess, null)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.content.errorCode").value("ITINERARY_NOT_FOUND"));
+    }
+
+    @Test
+    void staleReviewDoesNotReplaceThePreviouslyPublishedPlanOrRecordApproval() throws Exception {
+        String owner = login("owner@example.com");
+        String itineraryId = create(owner, UUID.randomUUID().toString());
+        UUID existing = UUID.randomUUID();
+        String publish = """
+                {"commandId":"%s","expectedVersion":%d,"payload":{"published":true,"labels":{
+                 "title":"%s","destinationNames":["测试数据-杭州"],"itemTitles":[]}}}
+                """;
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner,
+                publish.formatted(existing, 1, "测试数据-原公开行程")).andExpect(status().isOk());
+        moderationRisk = ContentRiskService.Risk.HIGH;
+        UUID pending = UUID.randomUUID();
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner,
+                publish.formatted(pending, 2, "测试数据-待审行程")).andExpect(status().isAccepted());
+        performJson(patch("/web/itineraries/{id}", itineraryId), owner, """
+                {"commandId":"%s","expectedVersion":2,"payload":{"title":"测试数据-变更后的私人行程"}}
+                """.formatted(UUID.randomUUID())).andExpect(status().isOk());
+        jdbc.update("INSERT INTO `user`(id,login_name,password) VALUES(7,'IT-TEST-#29-admin','test')");
+
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> reviewService.decide(7,
+                UUID.randomUUID(), pending, ModerationReviewService.Action.APPROVE, "测试数据：已核对"));
+
+        assertEquals("PENDING", jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?", String.class, pending.toString()));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_decision WHERE case_id=?", Integer.class, pending.toString()));
+        performJson(get("/web/public-itineraries/{id}", existing), null, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.plan.title").value("测试数据-原公开行程"));
+    }
+
+    @Test
+    void publishedItineraryCanBeRestrictedAndRestoredRepeatedly() throws Exception {
+        String owner = login("owner@example.com");
+        String itineraryId = create(owner, UUID.randomUUID().toString());
+        UUID publication = UUID.randomUUID();
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, """
+                {"commandId":"%s","expectedVersion":1,"payload":{"published":true,"labels":{
+                 "title":"测试数据-可恢复行程","destinationNames":["测试数据-杭州"],"itemTitles":[]}}}
+                """.formatted(publication)).andExpect(status().isOk());
+        jdbc.update("INSERT INTO `user`(id,login_name,password) VALUES(7,'IT-TEST-#29-admin','test')");
+        for (int round = 0; round < 2; round++) {
+            reviewService.decide(7, UUID.randomUUID(), publication, ModerationReviewService.Action.RESTRICT, "测试数据：限制");
+            performJson(get("/web/public-itineraries/{id}", publication), null, null).andExpect(status().isNotFound());
+            reviewService.decide(7, UUID.randomUUID(), publication, ModerationReviewService.Action.APPROVE, "测试数据：恢复");
+            performJson(get("/web/public-itineraries/{id}", publication), null, null)
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.content.plan.title").value("测试数据-可恢复行程"));
+        }
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_decision WHERE case_id=?", Integer.class, publication.toString()));
+        assertEquals(6, getSnapshot(owner, itineraryId).path("content").path("version").asInt());
+
+        reviewService.decide(7, UUID.randomUUID(), publication, ModerationReviewService.Action.RESTRICT, "测试数据：再次限制");
+        UUID deletion = UUID.randomUUID();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            reviewService.decide(7, deletion, publication, ModerationReviewService.Action.DELETE, "测试数据：删除公开版本");
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> reviewService.decide(
+                7, UUID.randomUUID(), publication, ModerationReviewService.Action.APPROVE, "测试数据：删除后不可恢复"));
+        performJson(get("/web/public-itineraries/{id}", publication), null, null).andExpect(status().isNotFound());
+        assertEquals(7, getSnapshot(owner, itineraryId).path("content").path("version").asInt());
+        assertEquals("DELETED", jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?", String.class, publication.toString()));
+        assertEquals(6, jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_decision WHERE case_id=?", Integer.class, publication.toString()));
+    }
+
+    @Test
+    void changedOrWithdrawnItineraryCannotBeRestoredFromAnOldReview() throws Exception {
+        String owner = login("owner@example.com");
+        jdbc.update("INSERT INTO `user`(id,login_name,password) VALUES(7,'IT-TEST-#29-admin','test')");
+        for (String change : java.util.List.of("edit", "withdraw", "republish", "delete", "disable")) {
+            String itineraryId = create(owner, UUID.randomUUID().toString());
+            UUID publication = UUID.randomUUID();
+            String template = """
+                    {"commandId":"%s","expectedVersion":%d,"payload":{"published":true,"labels":{
+                     "title":"测试数据-原公开行程","destinationNames":["测试数据-杭州"],"itemTitles":[]}}}
+                    """;
+            performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, template.formatted(publication, 1)).andExpect(status().isOk());
+            reviewService.decide(7, UUID.randomUUID(), publication, ModerationReviewService.Action.RESTRICT, "测试数据：限制");
+            if (change.equals("edit")) {
+                performJson(patch("/web/itineraries/{id}", itineraryId), owner, """
+                        {"commandId":"%s","expectedVersion":3,"payload":{"title":"测试数据-修改"}}
+                        """.formatted(UUID.randomUUID())).andExpect(status().isOk());
+            } else if (change.equals("withdraw")) {
+                performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, """
+                        {"commandId":"%s","expectedVersion":3,"payload":{"published":false}}
+                        """.formatted(UUID.randomUUID())).andExpect(status().isOk());
+            } else if (change.equals("republish")) {
+                performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, template.formatted(UUID.randomUUID(), 3)).andExpect(status().isOk());
+            } else if (change.equals("delete")) {
+                jdbc.update("DELETE FROM itinerary_command WHERE itinerary_id=? OR result_itinerary_id=?", Long.parseLong(itineraryId), Long.parseLong(itineraryId));
+                jdbc.update("DELETE FROM itinerary WHERE id=?", Long.parseLong(itineraryId));
+            } else {
+                jdbc.update("UPDATE member SET account_status='DISABLED' WHERE id=42");
+            }
+            org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> reviewService.decide(7, UUID.randomUUID(), publication, ModerationReviewService.Action.APPROVE, "测试数据：不应恢复"));
+            assertEquals("RESTRICTED", jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?", String.class, publication.toString()));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_decision WHERE case_id=?", Integer.class, publication.toString()));
+            performJson(get("/web/public-itineraries/{id}", publication), null, null).andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
+    void concurrentEditCommitsBeforeRestoreAndMakesReviewStale() throws Exception {
+        String owner = login("owner@example.com");
+        String itineraryId = create(owner, UUID.randomUUID().toString());
+        UUID publication = UUID.randomUUID();
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, """
+                {"commandId":"%s","expectedVersion":1,"payload":{"published":true,"labels":{
+                 "title":"测试数据-并发恢复","destinationNames":["测试数据-杭州"],"itemTitles":[]}}}
+                """.formatted(publication)).andExpect(status().isOk());
+        jdbc.update("INSERT INTO `user`(id,login_name,password) VALUES(7,'IT-TEST-#29-admin','test')");
+        reviewService.decide(7, UUID.randomUUID(), publication, ModerationReviewService.Action.RESTRICT, "测试数据：限制");
+        var changed = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var writer = executor.submit(() -> new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(dataSource)).executeWithoutResult(status -> {
+                jdbc.update("UPDATE itinerary SET title=?, version=version+1 WHERE id=?", "测试数据-并发修改", Long.parseLong(itineraryId));
+                changed.countDown();
+                try { if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("测试等待超时"); }
+                catch (InterruptedException error) { Thread.currentThread().interrupt(); throw new IllegalStateException(error); }
+            }));
+            assertTrue(changed.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            var attempted = new java.util.concurrent.CountDownLatch(1);
+            var reviewer = executor.submit(() -> { attempted.countDown(); reviewService.decide(7, UUID.randomUUID(), publication, ModerationReviewService.Action.APPROVE, "测试数据：并发恢复"); });
+            assertTrue(attempted.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.TimeoutException.class, () -> reviewer.get(300, java.util.concurrent.TimeUnit.MILLISECONDS));
+            release.countDown(); writer.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.ExecutionException.class, () -> reviewer.get(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals("RESTRICTED", jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?", String.class, publication.toString()));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_decision WHERE case_id=?", Integer.class, publication.toString()));
+            performJson(get("/web/public-itineraries/{id}", publication), null, null).andExpect(status().isNotFound());
+        } finally { release.countDown(); executor.shutdownNow(); }
+    }
+
+    @Test
+    void unavailableRiskProviderQueuesPublicationUntilAnAdministratorApprovesIt() throws Exception {
+        String owner = login("owner@example.com");
+        String itineraryId = create(owner, UUID.randomUUID().toString());
+        UUID command = UUID.randomUUID();
+        String request = """
+                {"commandId":"%s","expectedVersion":1,"payload":{"published":true,"labels":{
+                 "title":"测试数据-公开行程","destinationNames":["测试数据-杭州"],"itemTitles":[]}}}
+                """.formatted(command);
+        moderationRisk = ContentRiskService.Risk.UNKNOWN;
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, request)
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.content.pendingReview").value(true))
+                .andExpect(jsonPath("$.content.reviewId").value(command.toString()));
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, request)
+                .andExpect(status().isAccepted());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_case WHERE id=?", Integer.class, command.toString()));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM itinerary_publication WHERE itinerary_id=?", Integer.class, itineraryId));
+        jdbc.update("INSERT INTO `user`(id,login_name,password) VALUES(7,'IT-TEST-#29-admin','test')");
+        UUID decision = UUID.randomUUID();
+
+        reviewService.decide(7, decision, command, ModerationReviewService.Action.APPROVE, "测试数据：已核对");
+        reviewService.decide(7, decision, command, ModerationReviewService.Action.APPROVE, "测试数据：已核对");
+
+        assertEquals("APPROVED", jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?", String.class, command.toString()));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_decision WHERE case_id=?", Integer.class, command.toString()));
+        performJson(get("/web/public-itineraries/{id}", command), null, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content.plan.title").value("测试数据-公开行程"));
     }
 
     @Test
@@ -543,6 +712,9 @@ class ItineraryHttpIT {
     }
 
     private void cleanup() {
+        jdbc.update("DELETE FROM content_moderation_decision");
+        jdbc.update("DELETE FROM content_moderation_case");
+        jdbc.update("DELETE FROM `user` WHERE login_name = 'IT-TEST-#29-admin'");
         jdbc.update("DELETE FROM itinerary_command");
         jdbc.update("DELETE FROM itinerary_item_place");
         jdbc.update("DELETE FROM itinerary_item");
@@ -588,11 +760,23 @@ class ItineraryHttpIT {
     @EnableTransactionManagement
     @Import({
             IdentityConfiguration.class, IdentityController.class, IdentityExceptionHandler.class,
-            ItineraryConfiguration.class, ItineraryController.class, ItineraryPublicationController.class,
+            ItineraryConfiguration.class, ModerationConfiguration.class, ItineraryController.class, ItineraryPublicationController.class,
             ItineraryExceptionHandler.class, DiscoveryController.class,
             SpringMvcConfig.class, WebLoginInterceptor.class, LogInterceptor.class, AdminLoginInterceptor.class
     })
     static class Config {
+        @Bean
+        @Primary
+        ContentRiskService.Provider testRiskProvider() {
+            return candidate -> {
+                if (moderationRisk == ContentRiskService.Risk.UNKNOWN) throw new IllegalStateException("测试供应商不可用");
+                return new ContentRiskService.ProviderResult(moderationRisk, "测试原因", "测试证据");
+            };
+        }
+        @Bean
+        JdbcTemplate jdbcTemplate(DataSource dataSource) { return new JdbcTemplate(dataSource); }
+        @Bean
+        ObjectMapper objectMapper() { return new ObjectMapper().findAndRegisterModules(); }
         @Bean
         Object publicWithdrawalListener() {
             return new Object() {

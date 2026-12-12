@@ -1,5 +1,8 @@
 # Environment variable names are defined by the repository-root .env.example.
 app:
+  moderation:
+    provider-url: ${MODERATION_PROVIDER_URL:}
+    provider-token: ${MODERATION_PROVIDER_TOKEN:}
   discovery:
     enabled: ${DISCOVERY_ENABLED:false}
     url: ${DISCOVERY_SEARCH_URL:}

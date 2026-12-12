@@ -19,7 +19,7 @@
       </div>
       <button type="button" @click="generate">生成草稿</button>
       <h3>草稿</h3>
-      <button v-for="item in drafts" :key="item.id" type="button" @click="open(item)">{{ item.title }}{{ item.postId ? '（已发布）' : '' }}</button>
+      <button v-for="item in drafts" :key="item.id" type="button" @click="open(item)">{{ item.title }}<template v-if="item.postId">{{ item.publiclyVisible ? '（已发布）' : '（当前未公开）' }}</template></button>
       <template v-if="draft">
         <p>此游记由 AI 生成，请确认内容准确且适合公开。</p>
         <label>标题<input v-model.trim="title" maxlength="255" :disabled="!!draft.postId"></label>
@@ -31,7 +31,7 @@
           <label><input v-model="confirmed" type="checkbox"> 我已检查内容，同意公开发布</label>
           <button type="button" @click="publish">确认发布</button>
         </template>
-        <p v-else>已发布到社区，帖子编号：{{ draft.postId }}</p>
+        <p v-else>{{ draft.publiclyVisible ? '已发布到社区' : '当前未公开' }}，帖子编号：{{ draft.postId }}</p>
       </template>
     </fieldset>
   </section>
@@ -76,7 +76,13 @@ const action = async fn => { if (busy.value) return; busy.value = true; emit('bu
 const open = item => {
   conflict.value = false; latestDraft.value = null; draft.value = item; title.value = item.title; content.value = item.content; confirmed.value = false
 }
-const refresh = async () => { drafts.value = await props.api.list(props.itineraryId) }
+const refresh = async () => {
+  drafts.value = await props.api.list(props.itineraryId)
+  if (draft.value?.postId) {
+    const current = drafts.value.find(item => item.id === draft.value.id && item.postId === draft.value.postId)
+    draft.value = { ...draft.value, publiclyVisible: current?.publiclyVisible === true }
+  }
+}
 const compareLatest = () => {
   if (!draft.value) return
   const latest = drafts.value.find(item => String(item.id) === String(draft.value.id))
@@ -94,7 +100,9 @@ const checkStatus = () => action(async () => {
     const command = readPending(kind)
     if (!command) continue
     const result = await props.api.commandStatus(props.itineraryId, command.commandId)
-    if (result.state === 'completed' && result.draftId) completed.push({ kind, draftId: String(result.draftId) })
+    if (result.pendingReview) states.push('review')
+    else if (result.reviewRejected) completed.push({ kind, cancelled: true, rejected: true })
+    else if (result.state === 'completed' && result.draftId) completed.push({ kind, draftId: String(result.draftId) })
     else if (result.state === 'completed') throw new Error('已完成请求缺少草稿信息，请稍后再试。')
     else if (result.state === 'cancelled') completed.push({ kind, cancelled: true })
     else if (['missing', 'pending', 'retryable'].includes(result.state)) {
@@ -112,8 +120,10 @@ const checkStatus = () => action(async () => {
   }
   completed.forEach(command => complete(command.kind))
   cancellable.value = canCancel
-  notice.value = states.includes('pending') ? '上次请求仍在处理，请稍后再次检查。'
-    : states.length ? '请使用原内容重试未完成的请求。' : '请求已完成，草稿列表已更新。'
+  notice.value = states.includes('review') ? '游记已提交人工审核，审核通过前不会公开。'
+    : states.includes('pending') ? '上次请求仍在处理，请稍后再次检查。'
+    : states.length ? '请使用原内容重试未完成的请求。'
+    : completed.some(command => command.rejected) ? '游记审核未通过，草稿仍可编辑。' : '请求已完成，草稿列表已更新。'
 })
 const cancelPending = kind => action(async () => {
   const pending = readPending(kind)
@@ -147,6 +157,8 @@ const publish = () => action(async () => {
   const version = pending?.version ?? draft.value.version
   const command = await reserve('publish', [draft.value.id, version, category.value], { version })
   const item = await props.api.publish(props.itineraryId, draft.value.id, { commandId: command.commandId, version, confirmed: true, category: category.value });
-  complete('publish'); open(item); notice.value = '游记已发布。'; await refreshAfterSuccess()
+  complete('publish'); open(item)
+  notice.value = item.pendingReview ? '已提交人工审核，审核通过前游记不会公开。' : '发布请求已处理。'
+  await refreshAfterSuccess()
 })
 </script>

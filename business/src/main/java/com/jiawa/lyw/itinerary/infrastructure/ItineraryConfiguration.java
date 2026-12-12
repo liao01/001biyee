@@ -15,6 +15,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.ApplicationEventPublisher;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jiawa.lyw.moderation.application.ModerationSubmissionService;
+import com.jiawa.lyw.moderation.application.ModerationPublicationHistory;
 
 import java.time.Clock;
 
@@ -51,8 +54,11 @@ public class ItineraryConfiguration {
             ItineraryIdGenerator ids,
             ItineraryCommandHasher hasher,
             Clock clock,
-            ApplicationEventPublisher events
+            ApplicationEventPublisher events,
+            ObjectProvider<ModerationSubmissionService> moderation,
+            ObjectProvider<ObjectMapper> objectMapper,
+            ObjectProvider<ModerationPublicationHistory> moderationHistory
     ) {
-        return new DefaultItineraryApplicationService(repository, accessPolicy, ids, hasher, clock, events);
+        return new DefaultItineraryApplicationService(repository, accessPolicy, ids, hasher, clock, events, moderation.getIfAvailable(), objectMapper.getIfAvailable(), moderationHistory.getIfAvailable());
     }
 }
