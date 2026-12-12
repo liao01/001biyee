@@ -55,6 +55,9 @@ public interface ItineraryPublicationApplicationService {
 
     Optional<PublicView> findPublicView(UUID publicId);
 
+    /** Rechecks at most 100 published snapshots in one bounded application query. */
+    List<PublicView> findPublicViews(List<UUID> publicIds);
+
     /** Enumerates currently published snapshots in public ID order for rebuildable projections. */
     List<PublicView> publicationsAfter(UUID after, int limit);
 

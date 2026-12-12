@@ -43,6 +43,16 @@ describe('发现页分类视图', () => {
     })
   })
 
+  it('可以进入个性化推荐并返回社区帖子', async () => {
+    const wrapper = mount(CardList, { global: { stubs: { PostDetail: true, PostPreview: true, CompassOutlined: true, RouterLink: true, RecommendationPanel: { template: '<p>测试推荐面板</p>' } } } })
+    await flushPromises()
+    await findButton(wrapper, '为你推荐').trigger('click')
+    expect(wrapper.text()).toContain('测试推荐面板')
+    await findButton(wrapper, '社区帖子').trigger('click')
+    expect(wrapper.text()).not.toContain('测试推荐面板')
+    wrapper.unmount()
+  })
+
   it('帖子加载失败时显示可重试错误，成功后显示真实空态', async () => {
     let unavailable = true
     mocks.get.mockImplementation((url) => {

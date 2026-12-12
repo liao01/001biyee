@@ -48,6 +48,13 @@ public final class MyBatisItineraryRepository implements ItineraryRepository {
                 .map(this::toPublicView).toList();
     }
 
+    @Override
+    public List<PublicView> findPublications(List<UUID> publicIds) {
+        if (publicIds.isEmpty()) return List.of();
+        return mapper.findPublications(publicIds.stream().map(UUID::toString).toList()).stream()
+                .map(this::toPublicView).toList();
+    }
+
     private PublicView toPublicView(ItineraryRows.PublicationRow row) {
             try {
                 return new PublicView(UUID.fromString(row.publicId()), row.publishedAt(),

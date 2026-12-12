@@ -2,13 +2,16 @@
   <div class="travel-page discovery-page">
     <nav class="travel-tabs discovery-page__types" aria-label="发现内容类型">
       <button v-for="kind in kinds" :key="kind.key" type="button"
-        :class="['travel-tab', { 'is-active': contentType === kind.key }]"
-        :aria-pressed="contentType === kind.key" @click="selectType(kind.key)">{{ kind.label }}</button>
+        :class="['travel-tab', { 'is-active': !showRecommendations && contentType === kind.key }]"
+        :aria-pressed="!showRecommendations && contentType === kind.key" @click="selectType(kind.key)">{{ kind.label }}</button>
+      <button type="button" :class="['travel-tab', { 'is-active': showRecommendations }]"
+        :aria-pressed="showRecommendations" @click="selectRecommendations">为你推荐</button>
     </nav>
     <div v-if="kindsError" class="travel-empty" role="alert">
       <p>{{ kindsError }}</p><button type="button" :disabled="kindsLoading" @click="loadDiscoveryKinds">{{ kindsLoading ? '正在加载类型…' : '重试加载类型' }}</button>
     </div>
-    <template v-if="contentType !== 'post'">
+    <RecommendationPanel v-if="showRecommendations" :kinds="discoveryKinds" @open-post="showPostId" />
+    <template v-else-if="contentType !== 'post'">
       <p v-if="discoveryLoading && !discoveryItems.length" class="travel-empty" role="status">正在查找旅行灵感…</p>
       <div v-else-if="discoveryError" class="travel-empty" role="alert">
         <p>{{ discoveryError }}</p><button type="button" @click="loadDiscovery()">重试</button>
@@ -68,6 +71,7 @@ import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { CompassOutlined } from '@ant-design/icons-vue'
 import PostDetail from "../../modules/post-detail/PostDetail.vue"
 import PostPreview from '../../components/travel/PostPreview.vue'
+import RecommendationPanel from '../../modules/recommendation/RecommendationPanel.vue'
 import { toPostPreview } from '../../components/travel/postPreviewAdapter.js'
 import { buildDiscoveryParams, fetchPostCategories } from '../../api/postCategories.js'
 import axios from "axios"
@@ -84,6 +88,7 @@ const postError = ref('')
 let postRequestSequence = 0
 const activeTabKey = ref('RECOMMENDED')
 const contentType = ref('post')
+const showRecommendations = ref(false)
 const discoveryKinds = ref([])
 const kindsError = ref('')
 const kindsLoading = ref(false)
@@ -141,9 +146,14 @@ const loadDiscovery = async (append = false) => {
   }
 }
 const selectType = (type) => {
+  showRecommendations.value = false
   contentType.value = type
   if (type === 'post') { requestSequence++; releaseCursor(nextCursor.value); nextCursor.value = null; loadPosts(searchStore.keyword) }
   else loadDiscovery()
+}
+const selectRecommendations = () => {
+  requestSequence++; releaseCursor(nextCursor.value); nextCursor.value = null
+  showRecommendations.value = true
 }
 
 const activeTab = () => tabs.value.find(tab => tab.key === activeTabKey.value) || viewTabs[0]
@@ -205,6 +215,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { disposed = true; postRequestSequence++; requestSequence++; releaseCursor(nextCursor.value); nextCursor.value = null })
 watch(() => searchStore.keyword, (newKeyword) => {
+  if (showRecommendations.value) return
   if (contentType.value === 'post') loadPosts(newKeyword)
   else loadDiscovery()
 })
@@ -213,6 +224,7 @@ const showPostDetail = (item) => {
   selectedPostId.value = item.id || item.raw?.postId
   detailOpen.value = true
 }
+const showPostId = (id) => { selectedPostId.value = id; detailOpen.value = true }
 </script>
 
 <style scoped>

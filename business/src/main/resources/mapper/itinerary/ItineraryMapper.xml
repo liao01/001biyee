@@ -16,6 +16,11 @@
     ORDER BY public_id LIMIT #{limit}
   </select>
 
+  <select id="findPublications" resultType="com.jiawa.lyw.itinerary.infrastructure.ItineraryRows$PublicationRow">
+    SELECT public_id, published_at, public_plan FROM itinerary_publication WHERE public_id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
   <insert id="insertPublication">
     INSERT INTO itinerary_publication (itinerary_id, public_id, published_at, public_plan)
     VALUES (#{itineraryId}, #{publicId}, #{publishedAt}, CAST(#{publicPlan} AS JSON))

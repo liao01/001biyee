@@ -791,6 +791,15 @@ CREATE TABLE `itinerary_revision_resolution` (
   CONSTRAINT `chk_itinerary_revision_resolution_shape` CHECK ((`decision_type` = 'REJECT' AND `expected_itinerary_version` IS NULL AND `itinerary_command_id` IS NULL AND `result_version` IS NULL) OR (`decision_type` = 'CONFIRM' AND `expected_itinerary_version` IS NOT NULL AND `itinerary_command_id` IS NOT NULL AND `result_version` IS NOT NULL))
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '用户对修订建议的幂等决定';
 
+DROP TABLE IF EXISTS `travel_preference`;
+CREATE TABLE `travel_preference` (
+  `member_id` bigint NOT NULL,
+  `preference_json` json NOT NULL,
+  PRIMARY KEY (`member_id`),
+  CONSTRAINT `fk_travel_preference_member` FOREIGN KEY (`member_id`) REFERENCES `member` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `chk_travel_preference_object` CHECK (JSON_TYPE(`preference_json`) = 'OBJECT')
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '会员明确选择的旅行偏好';
+
 DROP TABLE IF EXISTS `content_moderation_decision`;
 DROP TABLE IF EXISTS `content_moderation_case`;
 
