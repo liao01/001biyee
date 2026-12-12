@@ -17,6 +17,8 @@ public interface ItineraryMapper {
 
     List<ItineraryRows.PublicationRow> publicationsAfter(@Param("after") String after, @Param("limit") int limit);
 
+    List<ItineraryRows.PublicationRow> findPublications(@Param("ids") List<String> ids);
+
     void insertPublication(@Param("itineraryId") long itineraryId,
                             @Param("publicId") String publicId,
                             @Param("publishedAt") Instant publishedAt,

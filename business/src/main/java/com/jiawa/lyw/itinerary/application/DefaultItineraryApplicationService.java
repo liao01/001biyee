@@ -125,6 +125,15 @@ public class DefaultItineraryApplicationService implements
 
     @Override
     @Transactional(readOnly = true)
+    public List<PublicView> findPublicViews(List<UUID> publicIds) {
+        if (publicIds == null || publicIds.size() > MAX_PAGE_SIZE || publicIds.stream().anyMatch(java.util.Objects::isNull))
+            throw new IllegalArgumentException("Invalid publication identities");
+        if (publicIds.isEmpty()) return List.of();
+        return repository.findPublications(publicIds.stream().distinct().toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<PublicView> publicationsAfter(UUID after, int limit) {
         if (limit < 1 || limit > MAX_PAGE_SIZE) throw new IllegalArgumentException("Invalid publication page size");
         return repository.publicationsAfter(after, limit);
