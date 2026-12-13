@@ -23,6 +23,10 @@
         </router-link>
       </a-menu-item>
 
+      <a-menu-item key="/home/operations">
+        <router-link to="/home/operations"><MonitorOutlined /><span>AI 运营与任务</span></router-link>
+      </a-menu-item>
+
       <a-sub-menu key="sub1">
         <template #title>
           <span>
@@ -56,6 +60,7 @@ import { computed, ref } from 'vue';
 import { useRoute } from "vue-router";
 import {
   PieChartOutlined,
+  MonitorOutlined,
   DesktopOutlined,
   UserOutlined,
   SafetyOutlined

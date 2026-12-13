@@ -121,10 +121,18 @@ class TravelogueHttpIT {
             if (attempts.getAndIncrement() == 0) throw new IllegalStateException("test index unavailable");
             recovered.set(docs);
         });
-        var sync = new DiscoverySync(retryable);
+        var jobs = new com.jiawa.lyw.operations.application.OperationsTasks(jdbc, new DataSourceTransactionManager(dataSource), Clock.systemUTC());
+        var sync = new DiscoverySync(retryable, jobs);
+        sync.enqueue();
+        assertEquals(0, attempts.get());
         sync.reconcile();
         assertNull(recovered.get());
+        var failed = jobs.recent().get(0);
+        assertEquals("RETRYABLE", failed.state().name());
+        jobs.decide(7, failed.id(), new com.jiawa.lyw.operations.application.OperationsTasks.Command(
+                java.util.UUID.randomUUID(), failed.version(), com.jiawa.lyw.operations.application.OperationsTasks.Action.RETRY));
         sync.reconcile();
+        assertEquals("SUCCEEDED", jobs.recent().get(0).state().name());
         assertEquals("测试正文", recovered.get().get(0).content());
         jdbc.update("UPDATE post SET status='2' WHERE id=?", publishedPost);
         assertTrue(publicPosts.find(List.of(publishedPost)).isEmpty());

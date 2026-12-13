@@ -6,6 +6,7 @@ import com.jiawa.lyw.moderation.application.ModerationReviewService;
 import com.jiawa.lyw.moderation.application.ModerationSubmissionService;
 import com.jiawa.lyw.moderation.application.ModerationTarget;
 import com.jiawa.lyw.moderation.application.ModerationVisibility;
+import com.jiawa.lyw.moderation.application.ModerationStatistics;
 import com.jiawa.lyw.moderation.application.ModerationPublicationHistory;
 import com.jiawa.lyw.identity.application.MemberPublicationAuthorization;
 import org.springframework.beans.factory.ObjectProvider;
@@ -19,6 +20,17 @@ import java.time.Clock;
 
 @Configuration
 public class ModerationConfiguration {
+    @Bean
+    ModerationStatistics moderationStatistics(JdbcTemplate jdbc) {
+        return since -> jdbc.query("""
+                SELECT kind,risk,state,COUNT(*) AS cases FROM content_moderation_case
+                WHERE created_at>=? GROUP BY kind,risk,state ORDER BY kind,risk,state
+                """, (row, n) -> new ModerationStatistics.Count(
+                ContentRiskService.Kind.valueOf(row.getString("kind")).label(),
+                ContentRiskService.Risk.valueOf(row.getString("risk")).label(),
+                ModerationReviewService.State.valueOf(row.getString("state")).label(), row.getLong("cases")),
+                java.sql.Timestamp.from(since));
+    }
     @Bean
     ModerationPublicationHistory moderationPublicationHistory(ModerationStore store) {
         return new ModerationPublicationHistory() {

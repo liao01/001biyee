@@ -3,6 +3,7 @@ package com.jiawa.lyw.itineraryplanning.infrastructure;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jiawa.lyw.operations.application.AiCallMetrics;
 import com.jiawa.lyw.itinerary.domain.ItineraryModels;
 import com.jiawa.lyw.itineraryplanning.application.ItineraryPlannerGateway;
 import com.jiawa.lyw.itineraryplanning.domain.PlanningError;
@@ -37,12 +38,18 @@ public final class DifyItineraryPlannerGateway implements ItineraryPlannerGatewa
     private final ObjectMapper objectMapper;
     private final RevisionContractParser contractParser;
     private final RestClient restClient;
+    private final AiCallMetrics metrics;
+    private final AiCallMetrics.Descriptor descriptor;
 
     public DifyItineraryPlannerGateway(
             DifyItineraryPlanningProperties properties,
             ObjectMapper objectMapper,
-            RevisionContractParser contractParser
+            RevisionContractParser contractParser,
+            AiCallMetrics metrics,
+            AiCallMetrics.Descriptor descriptor
     ) {
+        this.metrics = metrics;
+        this.descriptor = descriptor;
         this.properties = properties;
         this.objectMapper = objectMapper.copy();
         this.contractParser = contractParser;
@@ -73,20 +80,18 @@ public final class DifyItineraryPlannerGateway implements ItineraryPlannerGatewa
                 "blocking",
                 pseudonymousUser(actorMemberId)
         );
-        DifyWorkflowModels.RawResponse response = execute(runRequest);
-        if (response.status() == 429) {
-            throw new PlanningException(PlanningError.PROVIDER_RATE_LIMITED, "AI 规划服务请求过多");
-        }
-        if (response.status() < 200 || response.status() >= 300) {
-            throw providerUnavailable();
-        }
-        return parseResponse(response.body());
+        return execute(runRequest);
     }
 
-    private DifyWorkflowModels.RawResponse execute(DifyWorkflowModels.RunRequest request) {
+    private Generation execute(DifyWorkflowModels.RunRequest request) {
         for (int attempt = 0; attempt < 2; attempt++) {
-            try {
-                return executeOnce(request);
+            try (var call = new AiCallMetrics.Attempt(metrics, descriptor)) {
+                var response = executeOnce(request);
+                if (response.status() == 429) {
+                    throw new PlanningException(PlanningError.PROVIDER_RATE_LIMITED, "AI 规划服务请求过多");
+                }
+                if (response.status() < 200 || response.status() >= 300) throw providerUnavailable();
+                return parseResponse(response.body(), call);
             } catch (RestClientException exception) {
                 if (attempt == 0 && isConnectionEstablishmentFailure(exception)) {
                     continue;
@@ -112,14 +117,14 @@ public final class DifyItineraryPlannerGateway implements ItineraryPlannerGatewa
                 ));
     }
 
-    private Generation parseResponse(byte[] bytes) {
+    private Generation parseResponse(byte[] bytes, AiCallMetrics.Attempt call) {
         try {
             JsonNode root = objectMapper.readTree(bytes);
             JsonNode data = root == null ? null : root.get("data");
-            if (data == null || !data.isObject()
-                    || !"succeeded".equals(text(data, "status"))) {
-                throw providerUnavailable();
-            }
+            if (data == null || !data.isObject()) throw providerUnavailable();
+            JsonNode usage = data.path("usage");
+            call.reportCharge(usage.path("total_price").asText(), usage.path("currency").asText());
+            if (!"succeeded".equals(text(data, "status"))) throw providerUnavailable();
             JsonNode outputs = data.get("outputs");
             if (outputs == null || !outputs.isObject()) {
                 throw invalidContract();
@@ -156,7 +161,7 @@ public final class DifyItineraryPlannerGateway implements ItineraryPlannerGatewa
                     ? Math.max(0, Math.round(data.path("elapsed_time").doubleValue() * 1000)) : 0;
             Long totalTokens = data.path("total_tokens").canConvertToLong()
                     ? Math.max(0, data.path("total_tokens").longValue()) : null;
-            return new Generation(
+            var result = new Generation(
                     proposal,
                     runId,
                     boundedOptionalText(outputs, "model_name", 128),
@@ -164,6 +169,8 @@ public final class DifyItineraryPlannerGateway implements ItineraryPlannerGatewa
                     elapsedMillis,
                     totalTokens
             );
+            call.finish(true);
+            return result;
         } catch (PlanningException exception) {
             throw exception;
         } catch (RuntimeException | IOException exception) {

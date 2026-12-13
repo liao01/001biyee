@@ -14,6 +14,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import com.jiawa.lyw.operations.application.AiCallMetrics;
 
 import java.time.Clock;
 
@@ -39,9 +42,13 @@ public class ItineraryPlanningConfiguration {
     ItineraryPlannerGateway itineraryPlannerGateway(
             DifyItineraryPlanningProperties properties,
             ObjectMapper objectMapper,
-            RevisionContractParser parser
+            RevisionContractParser parser,
+            ObjectProvider<AiCallMetrics> metrics,
+            @Value("${app.ai.itinerary.dify.model-name:}") String model,
+            @Value("${app.ai.itinerary.dify.template-version:}") String template
     ) {
-        return new DifyItineraryPlannerGateway(properties, objectMapper, parser);
+        return new DifyItineraryPlannerGateway(properties, objectMapper, parser, metrics.getIfAvailable(),
+                new AiCallMetrics.Descriptor(AiCallMetrics.Capability.ITINERARY, model, template));
     }
 
     @Bean

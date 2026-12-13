@@ -11,8 +11,14 @@ app:
     index-alias: ${DISCOVERY_INDEX_ALIAS:travel-discovery}
     sync-delay-ms: ${DISCOVERY_SYNC_DELAY_MS:300000}
   ai:
+    travelogue:
+      dify:
+        model-name: ${DIFY_TRAVELOGUE_MODEL_NAME:}
+        template-version: ${DIFY_TRAVELOGUE_TEMPLATE_VERSION:}
     itinerary:
       dify:
+        model-name: ${DIFY_ITINERARY_MODEL_NAME:}
+        template-version: ${DIFY_ITINERARY_TEMPLATE_VERSION:}
         base-url: ${DIFY_ITINERARY_BASE_URL}
         api-key: ${DIFY_ITINERARY_API_KEY}
         user-hash-key: ${DIFY_ITINERARY_USER_HASH_KEY}

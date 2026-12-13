@@ -15,6 +15,10 @@ const routes = [
     redirect: '/home/dashboard',
     children: [
       {
+        path: 'operations',
+        component: () => import('../view/page/Operations.vue')
+      },
+      {
         path: 'dashboard',
         component: Dashboard
       },{

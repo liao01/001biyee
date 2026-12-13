@@ -1,6 +1,7 @@
 package com.jiawa.lyw.discovery.infrastructure;
 
 import com.jiawa.lyw.discovery.application.DiscoveryRebuild;
+import com.jiawa.lyw.operations.application.OperationsTasks;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,12 +15,21 @@ public final class DiscoverySync {
     private static final Logger LOG = LoggerFactory.getLogger(DiscoverySync.class);
     private final DiscoveryRebuild rebuild;
 
-    public DiscoverySync(DiscoveryRebuild rebuild) { this.rebuild = rebuild; }
+    private final OperationsTasks tasks;
+
+    public DiscoverySync(DiscoveryRebuild rebuild, OperationsTasks tasks) {
+        this.rebuild = rebuild;
+        this.tasks = tasks;
+    }
 
     @Scheduled(initialDelay = 5000, fixedDelayString = "${app.discovery.sync-delay-ms:300000}")
+    public void enqueue() {
+        tasks.enqueueDiscovery();
+    }
+
+    @Scheduled(initialDelay = 6000, fixedDelay = 5000)
     public void reconcile() {
-        try { rebuild.rebuild(); }
-        catch (RuntimeException error) { LOG.warn("Discovery reconciliation failed; a later run will retry"); }
+        tasks.work(rebuild::rebuild);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

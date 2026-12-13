@@ -2,6 +2,7 @@ package com.jiawa.lyw.itineraryplanning.infrastructure;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.jiawa.lyw.operations.application.AiCallMetrics;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -66,6 +67,29 @@ class DifyItineraryPlannerGatewayTests {
     @AfterEach
     void stopServer() {
         server.stop(0);
+    }
+
+    @Test
+    void publishesOnlyConfiguredDimensionsAndTrustedChargesOnSuccessAndFailure() {
+        var metrics = org.mockito.Mockito.mock(AiCallMetrics.class);
+        var descriptor = new AiCallMetrics.Descriptor(AiCallMetrics.Capability.ITINERARY, "planner-v3", "revision-v2");
+        var gateway = gateway(65536, metrics, descriptor);
+        gateway.generate(42L, request(), snapshot());
+        org.mockito.Mockito.verify(metrics).record(org.mockito.ArgumentMatchers.eq(descriptor),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.isNull());
+        responseStatus = 429;
+        assertError(PlanningError.PROVIDER_RATE_LIMITED, () -> gateway.generate(42, request(), snapshot()));
+        org.mockito.Mockito.verify(metrics).record(org.mockito.ArgumentMatchers.eq(descriptor),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.eq(false), org.mockito.ArgumentMatchers.isNull());
+        responseStatus = 200;
+        responseBody = """
+                {"data":{"status":"failed","usage":{"currency":"USD","total_price":"0.02"}}}
+                """.getBytes(StandardCharsets.UTF_8);
+        assertError(PlanningError.PROVIDER_UNAVAILABLE, () -> gateway.generate(42, request(), snapshot()));
+        org.mockito.Mockito.verify(metrics).record(org.mockito.ArgumentMatchers.eq(descriptor),
+                org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.eq(false),
+                org.mockito.ArgumentMatchers.eq(AiCallMetrics.Charge.of("0.02", "USD")));
+        org.mockito.Mockito.verifyNoMoreInteractions(metrics);
     }
 
     @Test
@@ -198,6 +222,10 @@ class DifyItineraryPlannerGatewayTests {
     }
 
     private DifyItineraryPlannerGateway gateway(int maxBytes) {
+        return gateway(maxBytes, null, null);
+    }
+
+    private DifyItineraryPlannerGateway gateway(int maxBytes, AiCallMetrics metrics, AiCallMetrics.Descriptor descriptor) {
         DifyItineraryPlanningProperties properties = new DifyItineraryPlanningProperties(
                 URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
                 "app-secret-key-1234567890",
@@ -208,7 +236,7 @@ class DifyItineraryPlannerGatewayTests {
         return new DifyItineraryPlannerGateway(
                 properties,
                 objectMapper,
-                new RevisionContractParser(objectMapper, PlanningModels.REVISION_CONTRACT_V1)
+                new RevisionContractParser(objectMapper, PlanningModels.REVISION_CONTRACT_V1), metrics, descriptor
         );
     }
 
