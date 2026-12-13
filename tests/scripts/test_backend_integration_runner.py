@@ -39,7 +39,8 @@ class BackendIntegrationRunnerTests(unittest.TestCase):
             command = process.call_args.args[0]
             self.assertEqual("/opt/maven/bin/mvn", command[0])
             self.assertFalse(any("mvnw" in part for part in command))
-            self.assertIn("failsafe:verify", command)
+            self.assertIn("org.apache.maven.plugins:maven-failsafe-plugin:verify", command)
+            self.assertNotIn("failsafe:verify", command)
 
     def test_missing_configured_maven_executable_fails_without_falling_back(self):
         with patch.dict(os.environ, {"LYW_MAVEN_EXECUTABLE": "mvn-not-installed"}),                 patch.object(sys, "argv", ["run_backend_integration", "--containers"]),                 patch("scripts.run_backend_integration.shutil.which", return_value=None),                 patch("scripts.run_backend_integration.subprocess.run") as process:

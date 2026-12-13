@@ -74,7 +74,10 @@ def main() -> int:
     if command is None:
         print("Configured Maven executable was not found", file=sys.stderr)
         return 2
-    command += ["--batch-mode", "--no-transfer-progress", "-Pintegration", "test-compile", "failsafe:integration-test", "failsafe:verify"]
+    # 使用完整坐标：前缀 failsafe: 需要向 Maven Central 查询插件组元数据，被限流（HTTP 429）时无法解析。
+    failsafe = "org.apache.maven.plugins:maven-failsafe-plugin"
+    command += ["--batch-mode", "--no-transfer-progress", "-Pintegration", "test-compile",
+                f"{failsafe}:integration-test", f"{failsafe}:verify"]
     try:
         return subprocess.run(command, cwd=PROJECT_ROOT / "business", env=env, check=False).returncode
     except OSError:

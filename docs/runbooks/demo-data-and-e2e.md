@@ -87,7 +87,22 @@
 | 共享行程与协作权限 | 同行者在“共享给我的行程”分组中看到共享行程及其权限，可以打开；打不开负责人的其他行程 |
 | 公开审核 | 待审核的公开行程不对匿名访客展示 |
 
-浏览器旅程目前不在 CI 中运行：它需要完整的后端、数据库和前端，CI 尚未提供这套环境。
+## 在 CI 中运行
+
+CI 的 `browser-e2e` 任务（Browser journeys (Playwright)）在每次推送和 PR 上运行这些旅程：
+
+1. 启动一次性 MySQL 与 Redis 服务（只绑定 `127.0.0.1`），载入 `sql/travel_share.sql`；
+2. 打包后端 jar，安装锁定版本的前端依赖和 Playwright Chromium；
+3. 运行 `python3 -m scripts.run_browser_e2e`：它复制仓库中的 `application.properties.example` 作为唯一配置启动后端，类密钥取值每次随机生成，AI、地图、MongoDB 指向不可达的本机端口，发现、内容安全、预订参考与 AI 游记保持未配置；邮件写入本地捕获目录；然后生成演示数据并执行 `npm run test:e2e`，结束时停止后端。
+4. 失败时上传 Playwright 报告、失败现场和后端日志（保留 7 天）；含演示账户口令的结果文件不上传。
+
+整个任务不使用任何仓库 Secrets。本机复现同样的流程（数据库与 Redis 需为回环地址上的一次性实例）：
+
+```powershell
+$env:DB_USERNAME = 'root'; $env:DB_PASSWORD = 'change-me'; $env:PLAYWRIGHT_CHANNEL = 'msedge'; python -m scripts.run_browser_e2e --db-url 'jdbc:mysql://127.0.0.1:33308/travel_share?characterEncoding=UTF8&serverTimezone=Asia/Shanghai' --redis-port 36380
+```
+
+运行前先执行 `mvn -pl business -am -DskipTests package`。产物在 `.demo/e2e/`，结束后删除。
 
 ## 清理
 

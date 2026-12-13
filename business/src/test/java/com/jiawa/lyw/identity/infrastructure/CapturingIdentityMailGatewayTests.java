@@ -41,6 +41,12 @@ class CapturingIdentityMailGatewayTests {
     }
 
     @Test
+    void refusesABlankDirectoryInsteadOfWritingToTheWorkingDirectory() {
+        assertThrows(IllegalStateException.class,
+                () -> new CapturingIdentityMailGateway(new MockEnvironment().withProperty("app.identity.mail-capture-dir", " ")));
+    }
+
+    @Test
     void refusesToStartInTheProdProfile() {
         MockEnvironment environment = environment(directory);
         environment.setActiveProfiles("prod");

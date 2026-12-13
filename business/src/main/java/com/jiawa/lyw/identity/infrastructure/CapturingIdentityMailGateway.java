@@ -32,7 +32,12 @@ public final class CapturingIdentityMailGateway implements IdentityMailGateway {
         if (environment.acceptsProfiles(Profiles.of("prod"))) {
             throw new IllegalStateException("app.identity.mail-capture-dir must not be set in the prod profile");
         }
-        this.directory = Path.of(environment.getRequiredProperty("app.identity.mail-capture-dir")).toAbsolutePath();
+        String configured = environment.getRequiredProperty("app.identity.mail-capture-dir");
+        if (configured.isBlank()) {
+            // 空值会被条件注解视为启用；拒绝启动，避免把链接写进当前工作目录。
+            throw new IllegalStateException("app.identity.mail-capture-dir must name a directory when set");
+        }
+        this.directory = Path.of(configured).toAbsolutePath();
         try {
             Files.createDirectories(directory);
         } catch (IOException exception) {

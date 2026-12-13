@@ -21,7 +21,10 @@ import com.jiawa.lyw.itinerary.application.ItineraryIdGenerator;
 import org.apache.ibatis.annotations.Mapper;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -93,7 +96,7 @@ public class BookingReferenceConfiguration {
     }
 
     @Configuration
-    @ConditionalOnProperty(prefix = "app.booking-reference", name = "provider-base-url")
+    @Conditional(ProviderConfigured.class)
     static class ProviderConfiguration {
         @Bean
         @Primary
@@ -105,6 +108,18 @@ public class BookingReferenceConfiguration {
         @Primary
         CandidateTokenService candidateTokenService(BookingReferenceProperties properties) {
             return new DefaultCandidateTokenService(properties.candidateSigningKey());
+        }
+    }
+
+    /**
+     * 只有填写了非空的供应商地址才启用 HTTP 供应商。示例配置用空默认值表示“未配置”，
+     * 而 {@code @ConditionalOnProperty} 会把存在但为空的属性当作启用，导致启动失败。
+     */
+    static final class ProviderConfigured implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            String url = context.getEnvironment().getProperty("app.booking-reference.provider-base-url");
+            return url != null && !url.isBlank();
         }
     }
 
