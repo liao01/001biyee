@@ -73,6 +73,12 @@ ITINERARY_TRAVELOGUE_MIGRATION = MigrationSpec(
     schema_prefix="lyw_itinerary_travelogue_migration_test",
 )
 
+OPERATIONS_MIGRATION = MigrationSpec(
+    name="operations",
+    apply_variable="apply_operations_migration",
+    schema_prefix="lyw_operations_migration_test",
+)
+
 TRAVEL_PREFERENCE_MIGRATION = MigrationSpec(
     name="travel_preference",
     apply_variable="apply_travel_preference_migration",

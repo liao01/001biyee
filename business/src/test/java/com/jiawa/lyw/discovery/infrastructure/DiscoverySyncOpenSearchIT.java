@@ -41,7 +41,8 @@ class DiscoverySyncOpenSearchIT {
             var transactionManager = new DataSourceTransactionManager(source);
             var rebuild = new DiscoveryRebuild(null, null, null, docs -> { }, index::removeItinerary, index::removePost);
             context.register(Config.class);
-            context.registerBean(DiscoverySync.class, () -> new DiscoverySync(rebuild));
+            context.registerBean(DiscoverySync.class, () -> new DiscoverySync(rebuild,
+                    new com.jiawa.lyw.operations.application.OperationsTasks(jdbc, transactionManager, java.time.Clock.systemUTC())));
             context.refresh();
             index.rebuild(List.of(new PublicSearchDocument("travelogue", "42", "测试数据：提交", List.of()),
                     new PublicSearchDocument("travelogue", "84", "测试数据：回滚", List.of())));

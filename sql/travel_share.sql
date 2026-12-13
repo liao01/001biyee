@@ -849,4 +849,46 @@ CREATE TABLE `content_moderation_decision` (
   CONSTRAINT `chk_moderation_decision_action` CHECK (BINARY `action` IN ('APPROVE', 'RESTRICT', 'DELETE'))
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS operations_command;
+DROP TABLE IF EXISTS operations_task;
+DROP TABLE IF EXISTS ai_call_metric;
+
+CREATE TABLE ai_call_metric (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    capability VARCHAR(24) NOT NULL,
+    model_name VARCHAR(80) NOT NULL,
+    template_version VARCHAR(80) NOT NULL,
+    elapsed_ms BIGINT NOT NULL,
+    outcome VARCHAR(24) NOT NULL,
+    cost DECIMAL(20,8) NULL,
+    currency CHAR(3) NULL,
+    recorded_at DATETIME(3) NOT NULL,
+    INDEX idx_ai_recorded(recorded_at)
+) ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin;
+
+CREATE TABLE operations_task (
+    id CHAR(36) NOT NULL PRIMARY KEY,
+    task_type VARCHAR(32) NOT NULL,
+    active_key VARCHAR(32) NULL,
+    state VARCHAR(24) NOT NULL,
+    attempts INT NOT NULL,
+    version BIGINT NOT NULL,
+    failure_code VARCHAR(40) NULL,
+    available_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    UNIQUE KEY uq_operations_active(active_key),
+    INDEX idx_operations_updated(updated_at, id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin;
+
+CREATE TABLE operations_command (
+    command_id CHAR(36) NOT NULL PRIMARY KEY,
+    task_id CHAR(36) NOT NULL,
+    admin_id BIGINT NOT NULL,
+    expected_version BIGINT NOT NULL,
+    action VARCHAR(16) NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    INDEX idx_operations_command_task(task_id),
+    CONSTRAINT fk_operations_task FOREIGN KEY (task_id) REFERENCES operations_task (id)
+) ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin;
+
 SET FOREIGN_KEY_CHECKS = 1;

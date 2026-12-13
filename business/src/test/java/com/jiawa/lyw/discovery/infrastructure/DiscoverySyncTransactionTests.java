@@ -1,6 +1,7 @@
 package com.jiawa.lyw.discovery.infrastructure;
 
 import com.jiawa.lyw.discovery.application.DiscoveryRebuild;
+import com.jiawa.lyw.operations.application.OperationsTasks;
 import com.jiawa.lyw.itinerary.application.PublicItineraryWithdrawn;
 import com.jiawa.lyw.service.PublicPostDeleted;
 import org.junit.jupiter.api.Test;
@@ -40,8 +41,12 @@ class DiscoverySyncTransactionTests {
             verify(rebuild, never()).removePost(84);
             doThrow(new IllegalStateException("temporary failure")).when(rebuild).removePost(99);
             transaction.executeWithoutResult(status -> context.publishEvent(new PublicPostDeleted(99)));
+            var tasks = context.getBean(OperationsTasks.class);
+            context.getBean(DiscoverySync.class).enqueue();
+            verify(tasks).enqueueDiscovery();
+            verify(rebuild, never()).rebuild();
             context.getBean(DiscoverySync.class).reconcile();
-            verify(rebuild).rebuild();
+            verify(tasks).work(any());
         }
     }
 
@@ -49,7 +54,8 @@ class DiscoverySyncTransactionTests {
     @EnableTransactionManagement
     static class Config {
         @Bean DiscoveryRebuild rebuild() { return mock(DiscoveryRebuild.class); }
-        @Bean DiscoverySync sync(DiscoveryRebuild rebuild) { return new DiscoverySync(rebuild); }
+        @Bean OperationsTasks tasks() { return mock(OperationsTasks.class); }
+        @Bean DiscoverySync sync(DiscoveryRebuild rebuild, OperationsTasks tasks) { return new DiscoverySync(rebuild, tasks); }
         @Bean AbstractPlatformTransactionManager transactionManager() {
             return new AbstractPlatformTransactionManager() {
                 protected Object doGetTransaction() { return new Object(); }

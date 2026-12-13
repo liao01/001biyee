@@ -1,6 +1,8 @@
 package com.jiawa.lyw.travelogue.infrastructure;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jiawa.lyw.operations.application.AiCallMetrics;
+import org.springframework.beans.factory.ObjectProvider;
 import com.jiawa.lyw.itinerary.application.ItineraryIdGenerator;
 import com.jiawa.lyw.itinerary.application.ItineraryOwnershipApplicationService;
 import com.jiawa.lyw.itineraryexecution.application.ItineraryExecutionApplicationService;
@@ -41,12 +43,15 @@ public class TravelogueConfiguration {
             @Value("${app.ai.travelogue.dify.connect-timeout:2s}") Duration connectTimeout,
             @Value("${app.ai.travelogue.dify.read-timeout:45s}") Duration readTimeout,
             @Value("${app.ai.travelogue.dify.max-response-bytes:262144}") int maxBytes,
-            ObjectMapper json
+            ObjectMapper json, ObjectProvider<AiCallMetrics> metrics,
+            @Value("${app.ai.travelogue.dify.model-name:}") String model,
+            @Value("${app.ai.travelogue.dify.template-version:}") String template
     ) {
         if (url.isBlank()) {
             return (actor, input) -> { throw new IllegalStateException("游记生成服务暂未配置"); };
         }
-        return new DifyTravelogueGateway(URI.create(url), key, userHashKey, connectTimeout, readTimeout, maxBytes, json);
+        return new DifyTravelogueGateway(URI.create(url), key, userHashKey, connectTimeout, readTimeout, maxBytes, json,
+                metrics.getIfAvailable(), new AiCallMetrics.Descriptor(AiCallMetrics.Capability.TRAVELOGUE, model, template));
     }
 
     @Bean

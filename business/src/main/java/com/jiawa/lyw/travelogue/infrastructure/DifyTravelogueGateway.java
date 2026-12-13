@@ -2,6 +2,7 @@ package com.jiawa.lyw.travelogue.infrastructure;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jiawa.lyw.operations.application.AiCallMetrics;
 import com.jiawa.lyw.travelogue.application.TravelogueGateway;
 import com.jiawa.lyw.travelogue.application.TravelogueInput;
 
@@ -34,9 +35,19 @@ public final class DifyTravelogueGateway implements TravelogueGateway {
     private final int maxResponseBytes;
     private final ObjectMapper json;
     private final HttpClient client;
+    private final AiCallMetrics metrics;
+    private final AiCallMetrics.Descriptor descriptor;
 
     public DifyTravelogueGateway(URI baseUrl, String key, String userHashKey, Duration connectTimeout,
                                 Duration readTimeout, int maxResponseBytes, ObjectMapper json) {
+        this(baseUrl, key, userHashKey, connectTimeout, readTimeout, maxResponseBytes, json, null, null);
+    }
+
+    public DifyTravelogueGateway(URI baseUrl, String key, String userHashKey, Duration connectTimeout,
+                                Duration readTimeout, int maxResponseBytes, ObjectMapper json,
+                                AiCallMetrics metrics, AiCallMetrics.Descriptor descriptor) {
+        this.metrics = metrics;
+        this.descriptor = descriptor;
         if (baseUrl == null || baseUrl.getHost() == null
                 || !("http".equals(baseUrl.getScheme()) || "https".equals(baseUrl.getScheme()))
                 || baseUrl.getUserInfo() != null || baseUrl.getQuery() != null || baseUrl.getFragment() != null
@@ -59,7 +70,7 @@ public final class DifyTravelogueGateway implements TravelogueGateway {
     @Override
     public Generated generate(long actorMemberId, TravelogueInput input) {
         if (actorMemberId <= 0 || input == null) throw new IllegalArgumentException("游记输入无效");
-        try {
+        try (var call = new AiCallMetrics.Attempt(metrics, descriptor)) {
             String inputJson = json.writeValueAsString(input);
             String body = json.writeValueAsString(Map.of(
                     "inputs", Map.of("travelogue_input_json", inputJson, "contract_version", "travelogue/v1"),
@@ -75,13 +86,17 @@ public final class DifyTravelogueGateway implements TravelogueGateway {
                 JsonNode root = json.readTree(response.body());
                 if (root == null) throw unavailable();
                 JsonNode data = root.path("data");
+                var usage = data.path("usage");
+                call.reportCharge(usage.path("total_price").asText(), usage.path("currency").asText());
                 JsonNode output = data.path("outputs");
                 if (!"succeeded".equals(data.path("status").asText())) throw unavailable();
                 String title = required(output, "title", 255);
                 String content = required(output, "content", 20000);
                 String runId = required(root, "workflow_run_id", 128);
                 String model = optional(output, "model_name", 128);
-                return new Generated(title, content, runId, model);
+                var result = new Generated(title, content, runId, model);
+                call.finish(true);
+                return result;
             } catch (InterruptedException exception) {
                 pending.cancel(true);
                 throw exception;

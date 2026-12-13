@@ -42,9 +42,9 @@ public class DiscoveryConfiguration {
     }
 
     @Bean
-    DiscoverySync discoverySync(DiscoveryRebuild rebuild,
+    DiscoverySync discoverySync(DiscoveryRebuild rebuild, com.jiawa.lyw.operations.application.OperationsTasks tasks,
                                 @Value("${app.discovery.sync-delay-ms:300000}") long delayMillis) {
         if (delayMillis < 60000) throw new IllegalArgumentException("Discovery sync interval must be at least one minute");
-        return new DiscoverySync(rebuild);
+        return new DiscoverySync(rebuild, tasks);
     }
 }
