@@ -62,4 +62,9 @@ public interface ItineraryPublicationApplicationService {
     List<PublicView> publicationsAfter(UUID after, int limit);
 
     ItineraryCommands.CommandResult copyPublication(long actorMemberId, UUID publicId, UUID commandId);
+
+    record CopiedDestination(String name, Instant copiedAt) { }
+
+    /** Only destinations of the member's own copies whose exact source version is still public. */
+    List<CopiedDestination> copiedDestinations(long memberId, Instant after, Instant through);
 }

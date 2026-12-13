@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /** Enumerates application-owned public facts; never reads private itinerary or expense data. */
@@ -49,7 +50,7 @@ public final class PublicRecommendationSource implements RecommendationSource {
             var ids = links.after(afterPost, 100);
             if (ids.isEmpty()) break;
             var current = posts.find(ids);
-            var popularity = signals.popularity(current.stream().map(PublicPostLookup.PublicPost::id).toList());
+            var popularity = popularity(current.stream().map(PublicPostLookup.PublicPost::id).toList());
             current.forEach(post -> sink.accept(travelogue(post, popularity.get(post.id()))));
             afterPost = ids.get(ids.size()-1);
         }
@@ -71,7 +72,7 @@ public final class PublicRecommendationSource implements RecommendationSource {
         Set<Long> linked = Set.copyOf(links.linked(postIds));
         var currentPosts = posts.find(postIds).stream().filter(post -> linked.contains(post.id()))
                 .collect(Collectors.toMap(PublicPostLookup.PublicPost::id, post -> post));
-        var popularity = signals.popularity(List.copyOf(currentPosts.keySet()));
+        var popularity = popularity(List.copyOf(currentPosts.keySet()));
         for (var candidate : candidates) {
             if (candidate.type().equals(DiscoveryKind.TRAVELOGUE.code())) {
                 var post = currentPosts.get(Long.parseLong(candidate.id()));
@@ -90,6 +91,15 @@ public final class PublicRecommendationSource implements RecommendationSource {
             }
         }
         return List.copyOf(result);
+    }
+
+    private Map<Long, Integer> popularity(List<Long> ids) {
+        try {
+            return signals.popularity(ids);
+        } catch (DataAccessException unavailable) {
+            // Optional engagement data can be absent. Public visibility checks must still succeed.
+            return Map.of();
+        }
     }
 
     private static Candidate itinerary(PublicView view) {
@@ -123,7 +133,7 @@ public final class PublicRecommendationSource implements RecommendationSource {
                 + ((post.content()!=null && !post.content().isBlank()) ? 1 : 0)
                 + ((post.category()!=null && !post.category().isBlank()) ? 1 : 0);
         return new Candidate(DiscoveryKind.TRAVELOGUE.code(), Long.toString(post.id()), post.title() == null ? "" : post.title(), text, text,
-                quality * 100 / 3, popularity, "", null);
+                quality * 100 / 3, popularity, "", null, post.category());
     }
 
     private static void add(Set<String> values, String text) { if (text != null && !text.isBlank()) values.add(text); }

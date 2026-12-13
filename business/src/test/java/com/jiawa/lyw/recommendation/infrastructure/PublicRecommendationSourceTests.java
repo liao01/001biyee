@@ -21,6 +21,32 @@ import static org.mockito.Mockito.*;
 
 class PublicRecommendationSourceTests {
     @Test
+    void anUnavailableInteractionStoreDoesNotHidePublicCandidatesOrOtherSignals() {
+        var publications = mock(ItineraryPublicationApplicationService.class);
+        var links = mock(PublishedTravelogueIds.class);
+        var posts = mock(PublicRecommendationPostLookup.class);
+        var signals = mock(PublicPostSignals.class);
+        var now = Instant.parse("2026-12-12T00:00:00Z");
+        when(signals.viewed(eq(28L), any(), eq(now))).thenReturn(List.of(new PublicPostSignals.Category("FOOD", now)));
+        var unavailable = new org.springframework.dao.DataAccessResourceFailureException("测试数据");
+        when(signals.interacted(anyLong(), any(), any(), any())).thenThrow(unavailable);
+        when(signals.popularity(anyList())).thenThrow(unavailable);
+        var member = new CurrentMemberHistory(signals, publications, (id, after, through) -> List.of());
+        var history = member.signals(28, now);
+        assertEquals(1, history.size());
+        assertEquals("FOOD", history.get(0).term());
+        when(links.after(0, 100)).thenReturn(List.of(27L));
+        when(links.linked(List.of(27L))).thenReturn(List.of(27L));
+        when(posts.find(List.of(27L))).thenReturn(List.of(new com.jiawa.lyw.service.PublicPostLookup.PublicPost(27, "旅行", "正文", "FOOD")));
+        var source = new PublicRecommendationSource(publications, links, posts, signals);
+        var candidates = new java.util.ArrayList<Candidate>();
+        source.forEach(candidates::add);
+        assertEquals(1, candidates.size());
+        assertNull(candidates.get(0).popularity());
+        assertEquals(candidates, source.current(candidates));
+    }
+
+    @Test
     void currentRechecksUniquePublicationsInOneBatchAndDropsWithdrawnItems() {
         var publications = mock(ItineraryPublicationApplicationService.class);
         var links = mock(PublishedTravelogueIds.class);

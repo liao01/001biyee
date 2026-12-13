@@ -8,6 +8,7 @@ import java.util.Set;
 
 /** Pure deterministic ranking over explicit preferences and current public facts. */
 public final class ColdStartRanker {
+    static final String PUBLIC_REASON = "根据公开内容信息推荐";
     private ColdStartRanker() { }
 
     public record Preferences(Set<String> destinationTypes, Set<String> interests, TravelPreferences.Pace pace) {
@@ -21,7 +22,7 @@ public final class ColdStartRanker {
     /** Null signal values mean unavailable, not zero observed activity or quality. */
     public record Candidate(String type, String id, String title, Set<String> destinationTypes,
                             Set<String> interests, Integer quality, Integer popularity,
-                            String sourceTitle, TravelPreferences.Pace pace) {
+                            String sourceTitle, TravelPreferences.Pace pace, String categoryCode) {
         public Candidate {
             Objects.requireNonNull(type); Objects.requireNonNull(id); Objects.requireNonNull(title);
             destinationTypes = Set.copyOf(destinationTypes);
@@ -31,6 +32,10 @@ public final class ColdStartRanker {
                     || popularity != null && (popularity < 0 || popularity > 100)) {
                 throw new IllegalArgumentException("Public signal out of range");
             }
+        }
+        public Candidate(String type, String id, String title, Set<String> destinationTypes,
+                         Set<String> interests, Integer quality, Integer popularity, String sourceTitle, TravelPreferences.Pace pace) {
+            this(type, id, title, destinationTypes, interests, quality, popularity, sourceTitle, pace, null);
         }
         public Candidate(String type, String id, String title, Set<String> destinationTypes,
                          Set<String> interests, Integer quality, Integer popularity) {
@@ -67,7 +72,7 @@ public final class ColdStartRanker {
         }
         if (candidate.quality() != null) score += candidate.quality() * 2;
         if (candidate.popularity() != null) score += candidate.popularity();
-        if (reasons.isEmpty()) reasons.add("根据公开内容信息推荐");
+        if (reasons.isEmpty()) reasons.add(PUBLIC_REASON);
         return new Result(candidate, score, List.copyOf(reasons));
     }
 

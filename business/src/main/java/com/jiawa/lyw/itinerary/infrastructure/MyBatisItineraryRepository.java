@@ -8,6 +8,7 @@ import com.jiawa.lyw.itinerary.application.ItineraryRepository;
 import com.jiawa.lyw.itinerary.application.ItineraryCommands;
 import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService.PublicPlan;
 import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService.PublicView;
+import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService.CopiedDestination;
 import com.jiawa.lyw.itinerary.domain.ItineraryModels;
 import com.jiawa.lyw.itinerary.domain.ItineraryStatus;
 
@@ -77,6 +78,16 @@ public final class MyBatisItineraryRepository implements ItineraryRepository {
     @Override
     public void withdrawPublication(long itineraryId) {
         mapper.withdrawPublication(itineraryId);
+    }
+
+    @Override
+    public void storeCopySource(UUID commandId, UUID publicId) {
+        mapper.storeCopySource(commandId.toString(), publicId.toString());
+    }
+
+    @Override
+    public List<CopiedDestination> copiedDestinations(long memberId, String operation, Instant after, Instant through) {
+        return mapper.copiedDestinations(memberId, operation, after, through);
     }
 
     @Override

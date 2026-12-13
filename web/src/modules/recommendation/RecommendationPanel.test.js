@@ -8,9 +8,26 @@ const choices = [{ value: 'RELAXED', label: '悠闲' }]
 const result = { items: [{ type: 'itinerary', id: '00000000-0000-0000-0000-000000000001', title: '杭州', sourceTitle: '', reasons: ['符合你的目的地偏好'] }], budgetNotice: '公开内容暂未提供可比较的预算' }
 const kinds = [{ code: 'itinerary', opensPost: false, hasSource: false }]
 
-describe('冷启动推荐', () => {
+describe('个性化推荐', () => {
   beforeEach(() => store.commit('setMember', { id: '1', name: '测试会员' }))
   afterEach(() => store.commit('clearMember'))
+
+  it('说明本人行为的用途，按服务端顺序展示混合推荐理由，退出后不保留理由', async () => {
+    const api = { getPreferences: vi.fn().mockResolvedValue(preferences), choices: vi.fn().mockResolvedValue(choices),
+      recommend: vi.fn().mockResolvedValue({ ...result, items: [
+        { ...result.items[0], title: '西湖', reasons: ['与你记录的到访地点相关', '与你复制的行程目的地相关'] },
+        { ...result.items[0], title: '北京', id: '00000000-0000-0000-0000-000000000002' },
+      ] }) }
+    const wrapper = mount(RecommendationPanel, { props: { api, kinds }, global: { stubs: { RouterLink: true } } })
+    await flushPromises()
+    expect(wrapper.get('header').text()).toContain('近期行为')
+    expect(wrapper.findAll('article h3').map(item => item.text())).toEqual(['西湖', '北京'])
+    expect(wrapper.get('article').text()).toContain('与你记录的到访地点相关 · 与你复制的行程目的地相关')
+    store.commit('clearMember')
+    await flushPromises()
+    expect(wrapper.find('article').exists()).toBe(false)
+    wrapper.unmount()
+  })
 
   it('登录后自动加载推荐，退出后清除本人偏好', async () => {
     store.commit('clearMember')

@@ -1,6 +1,10 @@
 <template>
   <section class="recommendations" aria-labelledby="recommend-title">
-    <header><h1 id="recommend-title">为你推荐</h1><p>填写旅行偏好，发现适合你的公开内容。</p></header>
+    <header>
+      <h1 id="recommend-title">为你推荐</h1>
+      <p>推荐会参考你的旅行偏好和近期行为，包括浏览、点赞、收藏、复制行程和记录到访。</p>
+      <p>时间越久，行为对推荐的影响越小。没有相关记录时，仍可根据偏好和公开内容发现旅行灵感。</p>
+    </header>
     <p v-if="loading" role="status">正在准备推荐…</p>
     <div v-else-if="error" role="alert" class="recommendations__error"><p>{{ error }}</p><button type="button" @click="load">重试</button></div>
     <template v-else>

@@ -90,3 +90,9 @@ COMMENT_MODERATION_VERSION_MIGRATION = MigrationSpec(
     apply_variable="apply_comment_moderation_version_migration",
     schema_prefix="lyw_comment_moderation_version_migration_test",
 )
+
+COPY_SOURCE_MIGRATION = MigrationSpec(
+    name="itinerary_copy_source",
+    apply_variable="apply_itinerary_copy_source_migration",
+    schema_prefix="lyw_itinerary_copy_source_migration_test",
+)

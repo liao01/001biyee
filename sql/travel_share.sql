@@ -277,6 +277,7 @@ DROP TABLE IF EXISTS `itinerary_collaboration_notification`;
 DROP TABLE IF EXISTS `itinerary_member_change`;
 DROP TABLE IF EXISTS `itinerary_collaboration_command`;
 DROP TABLE IF EXISTS `itinerary_collaboration_member`;
+DROP TABLE IF EXISTS itinerary_copy_source;
 DROP TABLE IF EXISTS `itinerary_command`;
 DROP TABLE IF EXISTS `itinerary_item`;
 DROP TABLE IF EXISTS `itinerary_day`;
@@ -380,6 +381,14 @@ CREATE TABLE `itinerary_command` (
   CONSTRAINT `chk_itinerary_command_result_version` CHECK (`result_version` IS NULL OR `result_version` >= 1),
   CONSTRAINT `chk_itinerary_command_hash` CHECK (`request_hash` REGEXP '^[0-9a-f]{64}$')
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '行程命令幂等结果';
+
+CREATE TABLE itinerary_copy_source (
+    command_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    public_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    PRIMARY KEY (command_id),
+    CONSTRAINT fk_itinerary_copy_source_command FOREIGN KEY (command_id)
+        REFERENCES itinerary_command (command_id) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='行程复制命令的来源公开版本';
 
 CREATE TABLE `itinerary_item_place` (
   `item_id` bigint NOT NULL,

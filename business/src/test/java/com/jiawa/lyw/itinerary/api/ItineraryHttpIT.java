@@ -490,6 +490,12 @@ class ItineraryHttpIT {
                 .andExpect(jsonPath("$.content.version").value(1))
                 .andReturnJson().path("content").path("itineraryId").asText();
         org.junit.jupiter.api.Assertions.assertNotEquals(sourceId, copyId);
+        var now = Instant.parse("2026-09-01T00:00:00Z");
+        var after = now.minusSeconds(86400);
+        assertTrue(publications.copiedDestinations(42, after, now).isEmpty());
+        assertEquals(java.util.List.of(new ItineraryPublicationApplicationService.CopiedDestination("杭州城区", now)),
+                publications.copiedDestinations(84, after, now));
+        assertTrue(publications.copiedDestinations(84, now, now.plusSeconds(1)).isEmpty());
         var draft = performJson(get("/web/itineraries/{id}", copyId), visitor, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.title").value("IT-TEST-#24-公开标题"))
@@ -515,6 +521,7 @@ class ItineraryHttpIT {
                 """.formatted(UUID.randomUUID())).andExpect(status().isOk());
         performJson(post("/web/public-itineraries/{id}/copies", publicId), visitor,
                 "{\"commandId\":\"" + UUID.randomUUID() + "\"}").andExpect(status().isNotFound());
+        assertTrue(publications.copiedDestinations(84, after, now).isEmpty());
         performJson(post("/web/public-itineraries/{id}/copies", publicId), visitor, copy)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content.replayed").value(true))
                 .andExpect(jsonPath("$.content.itineraryId").value(copyId));
