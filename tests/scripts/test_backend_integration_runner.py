@@ -32,6 +32,28 @@ class BackendIntegrationRunnerTests(unittest.TestCase):
             self.assertEqual("true", child_env.get("LYW_INTEGRATION_CONTAINERS"))
             self.assertFalse("LYW_MIGRATION_TEST_DSN" in child_env)
 
+    def test_configured_maven_executable_replaces_the_wrapper(self):
+        with patch.dict(os.environ, {"LYW_MAVEN_EXECUTABLE": "mvn"}),                 patch.object(sys, "argv", ["run_backend_integration", "--containers"]),                 patch("scripts.run_backend_integration.shutil.which", return_value="/opt/maven/bin/mvn"),                 patch("scripts.run_backend_integration.subprocess.run") as process:
+            process.return_value.returncode = 0
+            self.assertEqual(0, main())
+            command = process.call_args.args[0]
+            self.assertEqual("/opt/maven/bin/mvn", command[0])
+            self.assertFalse(any("mvnw" in part for part in command))
+            self.assertIn("failsafe:verify", command)
+
+    def test_missing_configured_maven_executable_fails_without_falling_back(self):
+        with patch.dict(os.environ, {"LYW_MAVEN_EXECUTABLE": "mvn-not-installed"}),                 patch.object(sys, "argv", ["run_backend_integration", "--containers"]),                 patch("scripts.run_backend_integration.shutil.which", return_value=None),                 patch("scripts.run_backend_integration.subprocess.run") as process:
+            self.assertEqual(2, main())
+            process.assert_not_called()
+
+    def test_wrapper_is_the_default_maven_command(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("LYW_MAVEN_EXECUTABLE", None)
+            with patch.object(sys, "argv", ["run_backend_integration", "--containers"]),                     patch("scripts.run_backend_integration.subprocess.run") as process:
+                process.return_value.returncode = 0
+                self.assertEqual(0, main())
+                self.assertTrue(any("mvnw" in part for part in process.call_args.args[0]))
+
     def test_help_explains_container_mode_without_loading_database_configuration(self):
         env = os.environ.copy()
         env["LYW_MIGRATION_TEST_DSN"] = "invalid-test-dsn"

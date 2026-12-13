@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from urllib.parse import quote
@@ -32,6 +33,16 @@ def container_test_sources_exist() -> bool:
     return True
 
 
+def maven_command(env: dict) -> list | None:
+    """默认使用仓库 Maven Wrapper；CI 可通过 LYW_MAVEN_EXECUTABLE 改用已安装的 Maven，避免重复下载发行包。"""
+    configured = env.get("LYW_MAVEN_EXECUTABLE", "").strip()
+    if configured:
+        resolved = shutil.which(configured)
+        return [resolved] if resolved else None
+    wrapper = PROJECT_ROOT / "business" / ("mvnw.cmd" if os.name == "nt" else "mvnw")
+    return [str(wrapper)] if os.name == "nt" else ["sh", str(wrapper)]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run isolated identity HTTP integration tests")
     parser.add_argument(
@@ -59,8 +70,10 @@ def main() -> int:
             + quote(str(config["password"]), safe="") + "@"
             + str(config["host"]) + ":" + str(config["port"]) + "/" + str(config["database"])
         )
-    wrapper = PROJECT_ROOT / "business" / ("mvnw.cmd" if os.name == "nt" else "mvnw")
-    command = [str(wrapper)] if os.name == "nt" else ["sh", str(wrapper)]
+    command = maven_command(env)
+    if command is None:
+        print("Configured Maven executable was not found", file=sys.stderr)
+        return 2
     command += ["--batch-mode", "--no-transfer-progress", "-Pintegration", "test-compile", "failsafe:integration-test", "failsafe:verify"]
     try:
         return subprocess.run(command, cwd=PROJECT_ROOT / "business", env=env, check=False).returncode
