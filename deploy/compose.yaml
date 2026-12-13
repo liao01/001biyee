@@ -51,6 +51,31 @@ services:
       timeout: 5s
       retries: 12
 
+  # 发现搜索的可重建派生索引。2GB 共存主机默认不启动；只有确认容量并完成认证与加密配置后，
+  # 才通过 `--profile search` 启用并设置 DISCOVERY_ENABLED=true。
+  lyw-opensearch:
+    image: opensearchproject/opensearch:2.19.4
+    container_name: lyw-opensearch
+    profiles: ["search"]
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      discovery.type: single-node
+      node.store.allow_mmap: "false"
+      bootstrap.memory_lock: "false"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - ${LYW_DATA_ROOT:-/opt/lyw/data}/opensearch:/usr/share/opensearch/data
+    networks: [lyw_internal]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
   lyw-storage-init:
     image: lyw-backend:${RELEASE_ID:-current}
     container_name: lyw-storage-init

@@ -23,7 +23,7 @@ FRONTEND_RUNTIME_SCRIPT = PROJECT_ROOT / "deploy" / "frontend" / "40-runtime-con
 
 
 class DeploymentComposeContractTests(unittest.TestCase):
-    def load_compose_model(self):
+    def load_compose_model(self, *profiles):
         with tempfile.TemporaryDirectory() as directory:
             runtime_env = Path(directory) / "runtime.env"
             runtime_env.write_text("", encoding="utf-8")
@@ -35,6 +35,7 @@ class DeploymentComposeContractTests(unittest.TestCase):
                     "compose",
                     "-f",
                     str(COMPOSE_PATH),
+                    *[argument for profile in profiles for argument in ("--profile", profile)],
                     "config",
                     "--format",
                     "json",
@@ -77,6 +78,19 @@ class DeploymentComposeContractTests(unittest.TestCase):
         self.assertIn("/lyw/actuator/health/readiness", backend_healthcheck)
         self.assertEqual(True, model["networks"]["lyw_internal"]["internal"])
 
+    def test_search_is_opt_in_private_and_bounded(self):
+        # 2GB 共存主机默认不能启动搜索；启用后也只能位于内部网络。
+        self.assertNotIn("lyw-opensearch", self.load_compose_model()["services"])
+        services = self.load_compose_model("search")["services"]
+        search = services["lyw-opensearch"]
+        self.assertNotIn("ports", search)
+        self.assertEqual({"lyw_internal"}, set(search["networks"]))
+        self.assertEqual("unless-stopped", search["restart"])
+        self.assertIn("healthcheck", search)
+        self.assertLessEqual(int(search["mem_limit"]), 1024 ** 3)
+        self.assertIn("-Xmx512m", search["environment"]["OPENSEARCH_JAVA_OPTS"])
+        self.assertNotIn("lyw-opensearch", services["lyw-backend"].get("depends_on", {}))
+
     def test_production_only_exposes_safe_actuator_endpoints(self):
         properties = PRODUCTION_PROPERTIES.read_text(encoding="utf-8")
         self.assertIn("management.endpoints.web.exposure.include=health,info,prometheus", properties)
@@ -102,6 +116,7 @@ class DeploymentComposeContractTests(unittest.TestCase):
 
         self.assertIn("/opt/lyw/data/prometheus", prepare)
         self.assertIn("-o 65534 -g 65534", prepare)
+        self.assertIn("-o 1000 -g 1000 -m 750 /opt/lyw/data/opensearch", prepare)
         self.assertIn("lyw-prometheus", verify)
 
     def test_public_nginx_does_not_proxy_actuator_endpoints(self):

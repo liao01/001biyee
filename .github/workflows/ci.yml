@@ -193,6 +193,8 @@ jobs:
           SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:1/lyw_test_must_not_connect
           # SQL 必须按文件编码读取，不能依赖 runner 的默认字符集。
           JAVA_TOOL_OPTIONS: -Dfile.encoding=GBK
+          # 输出 Maven Wrapper 下载失败时 wget/curl 的原始错误，便于定位 runner 网络或工具变化。
+          MVNW_VERBOSE: "true"
         run: python3 -m scripts.run_backend_integration --containers
 
   discovery-integration:
