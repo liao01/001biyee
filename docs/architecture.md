@@ -55,3 +55,5 @@
 ## 质量门禁
 
 CI 定义见 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)：后端单元与架构测试、安全回归与全历史秘密扫描、用户端测试构建与依赖审计、管理端构建与审计、隔离 MySQL 迁移与 HTTP 集成测试、OpenSearch 集成测试，以及 Compose 契约测试。
+
+浏览器端到端旅程（Playwright）和演示数据生成器目前只在本机隔离环境运行，步骤见[本地演示数据与浏览器端到端旅程](runbooks/demo-data-and-e2e.md)。

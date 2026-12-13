@@ -12,11 +12,12 @@ import { createPostDetailNavigation, postDetailNavigationKey } from './modules/p
 import { configureGlobalAxios } from './utils/baseUrl.js'
 import request from './utils/request.js'
 import { identitySession } from './modules/identity/identityClient.js'
+import { startApp } from './appStartup.js'
 
 const app = createApp(App);
 const pinia = createPinia()
 app.provide(postDetailNavigationKey, createPostDetailNavigation(router))
-app.use(pinia).use(Antd).use(store).use(router)
+app.use(pinia).use(Antd).use(store)
 
 // 全局使用图标
 const icons = Icons;
@@ -27,5 +28,5 @@ for (const i in icons) {
 configureGlobalAxios(axios)
 identitySession.install(axios)
 identitySession.install(request)
-// 先恢复身份再挂载业务页面，避免首屏受保护请求与 Cookie 刷新竞争。
-identitySession.restore().finally(() => app.mount('#app'))
+// 先恢复身份再安装路由并挂载，避免首个路由守卫和受保护请求看到空会话。
+startApp({ app, router, session: identitySession })
