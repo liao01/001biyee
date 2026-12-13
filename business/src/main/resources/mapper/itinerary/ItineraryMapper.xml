@@ -30,6 +30,21 @@
     DELETE FROM itinerary_publication WHERE itinerary_id = #{itineraryId}
   </delete>
 
+  <insert id="storeCopySource">
+    INSERT INTO itinerary_copy_source (command_id, public_id) VALUES (#{commandId}, #{publicId})
+  </insert>
+
+  <select id="copiedDestinations" resultType="com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService$CopiedDestination">
+    SELECT d.name, MAX(c.created_at) AS copied_at
+    FROM itinerary_command c
+    JOIN itinerary_copy_source s ON s.command_id = c.command_id
+    JOIN itinerary_publication p ON p.public_id = s.public_id
+    JOIN JSON_TABLE(p.public_plan, '$.destinations[*]' COLUMNS (name VARCHAR(100) COLLATE utf8mb4_bin PATH '$.name')) d ON TRUE
+    WHERE c.member_id = #{memberId} AND c.operation = #{operation} AND c.result_itinerary_id IS NOT NULL
+      AND c.created_at &gt; #{after} AND c.created_at &lt;= #{through}
+    GROUP BY d.name ORDER BY copied_at DESC, d.name LIMIT 100
+  </select>
+
   <insert id="insertCommand">
     INSERT INTO itinerary_command
       (id, command_id, member_id, operation, itinerary_id, expected_version, request_hash, created_at)

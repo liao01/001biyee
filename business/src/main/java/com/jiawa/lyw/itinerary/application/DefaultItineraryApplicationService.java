@@ -273,7 +273,15 @@ public class DefaultItineraryApplicationService implements
         Map<LocalDate, List<PublicItem>> itemsByDate = plan.days().stream()
                 .collect(Collectors.toMap(PublicDay::date, PublicDay::items));
         long itineraryId = insertDraft(actorMemberId, draft, itemsByDate, now);
+        repository.storeCopySource(commandId, publicId);
         return complete(commandId, itineraryId, null, 1);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CopiedDestination> copiedDestinations(long memberId, Instant after, Instant through) {
+        if (memberId <= 0 || after == null || through == null || !through.isAfter(after)) throw invalidItinerary();
+        return repository.copiedDestinations(memberId, COPY_PUBLICATION_OPERATION, after, through);
     }
 
     private static PublicPlan buildPublicPlan(ItineraryModels.Snapshot source, ItineraryCommands.PublicLabels labels) {

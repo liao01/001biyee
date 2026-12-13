@@ -1,6 +1,7 @@
 package com.jiawa.lyw.itinerary.infrastructure;
 
 import com.jiawa.lyw.itinerary.application.ItineraryRepository;
+import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService.CopiedDestination;
 import com.jiawa.lyw.itinerary.domain.ItineraryStatus;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -25,6 +26,11 @@ public interface ItineraryMapper {
                             @Param("publicPlan") String publicPlan);
 
     void withdrawPublication(@Param("itineraryId") long itineraryId);
+
+    void storeCopySource(@Param("commandId") String commandId, @Param("publicId") String publicId);
+
+    List<CopiedDestination> copiedDestinations(@Param("memberId") long memberId, @Param("operation") String operation,
+                                               @Param("after") Instant after, @Param("through") Instant through);
 
     void insertCommand(
             @Param("id") long id,

@@ -82,6 +82,11 @@ public interface ItineraryRepository {
 
     void withdrawPublication(long itineraryId);
 
+    void storeCopySource(UUID commandId, UUID publicId);
+
+    List<ItineraryPublicationApplicationService.CopiedDestination> copiedDestinations(
+            long memberId, String operation, Instant after, Instant through);
+
     int updateOverview(
             long itineraryId,
             String title,
