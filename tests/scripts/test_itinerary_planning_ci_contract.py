@@ -69,8 +69,8 @@ class ItineraryPlanningCiContractTests(unittest.TestCase):
         self.assertIn("python3 -m unittest discover -s tests -t . -v", workflow)
         self.assertTrue(http_it.is_file())
         self.assertRegex(http_it.read_text(encoding="utf-8"), r"class\s+ItineraryPlanningHttpIT\b")
-        self.assertIn("failsafe:integration-test", runner)
-        self.assertIn("failsafe:verify", runner)
+        self.assertIn("org.apache.maven.plugins:maven-failsafe-plugin:integration-test", runner)
+        self.assertIn("org.apache.maven.plugins:maven-failsafe-plugin:verify", runner)
         self.assertNotIn("-Dit.test=", runner)
 
     def test_production_boundary_excludes_fakes_and_legacy_rag_entry(self):

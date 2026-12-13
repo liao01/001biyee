@@ -124,8 +124,8 @@ class ItineraryCiContractTests(unittest.TestCase):
         self.assertIn("identity and itinerary HTTP integration tests", workflow)
         self.assertIn("npm test", workflow)
         self.assertIn("npm run build", workflow)
-        self.assertIn("failsafe:integration-test", runner)
-        self.assertIn("failsafe:verify", runner)
+        self.assertIn("org.apache.maven.plugins:maven-failsafe-plugin:integration-test", runner)
+        self.assertIn("org.apache.maven.plugins:maven-failsafe-plugin:verify", runner)
         self.assertNotIn("-Dit.test=", runner)
 
     def test_python_discovery_includes_daily_map_migration_contract(self):
