@@ -65,6 +65,10 @@ export const createItineraryHttp = (http = request) => {
       ...params,
       status: Array.isArray(params.status) ? params.status.join(',') : params.status,
     }),
+    listShared: (params = {}) => send('get', `${ROOT}/shared`, undefined, {
+      ...params,
+      status: Array.isArray(params.status) ? params.status.join(',') : params.status,
+    }),
     create: (command) => send('post', ROOT, command),
     get: (itineraryId) => send('get', `${ROOT}/${itineraryId}`),
     updateOverview: (itineraryId, command) => send('patch', `${ROOT}/${itineraryId}`, command),

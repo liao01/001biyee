@@ -7,6 +7,7 @@ import com.jiawa.lyw.itinerarycollaboration.domain.CollaborationModels.Notificat
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,6 +38,8 @@ public interface CollaborationRepository {
     );
 
     Optional<MemberRole> findActiveRole(long itineraryId, long memberId);
+
+    Map<Long, MemberRole> findActiveMemberships(long memberId);
 
     void reserveCommand(NewCommand command);
 

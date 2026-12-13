@@ -162,6 +162,55 @@ class ItineraryCollaborationHttpIT {
     }
 
     @Test
+    void sharedListShowsOnlyAcceptedMembershipsWithTheirCurrentAccess() throws Exception {
+        String inviteResponse = mvc.perform(post("/web/itineraries/100/member-invitations")
+                        .contentType("application/json")
+                        .content("""
+                                {"commandId":"00000000-0000-0000-0000-000000002111",
+                                "inviteeEmail":"invitee@example.test","role":"READER"}
+                                """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String invitationId = HTTP_JSON.readTree(inviteResponse).path("content").path("invitationId").asText();
+
+        currentMember.set(88L);
+        // 待接受的邀请还不是共享行程；自己的列表也不会出现他人的行程。
+        mvc.perform(get("/web/itineraries/shared")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.content.items.length()").value(0));
+        mvc.perform(post("/web/itinerary-member-invitations/{id}/accept", invitationId)
+                        .contentType("application/json")
+                        .content("{\"commandId\":\"00000000-0000-0000-0000-000000002112\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/web/itineraries/shared")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.items.length()").value(1))
+                .andExpect(jsonPath("$.content.items[0].id").value("100"))
+                .andExpect(jsonPath("$.content.items[0].title").value(TEST_PREFIX + "itinerary"))
+                .andExpect(jsonPath("$.content.items[0].access").value("READER"));
+        mvc.perform(get("/web/itineraries")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.items.length()").value(0));
+
+        currentMember.set(42L);
+        mvc.perform(get("/web/itineraries/shared")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.items.length()").value(0));
+        mvc.perform(patch("/web/itineraries/100/members/88").contentType("application/json")
+                        .content("""
+                                {"commandId":"00000000-0000-0000-0000-000000002113","role":"EDITOR"}
+                                """))
+                .andExpect(status().isOk());
+        currentMember.set(88L);
+        mvc.perform(get("/web/itineraries/shared")).andExpect(jsonPath("$.content.items[0].access").value("EDITOR"));
+        mvc.perform(get("/web/itineraries/shared").param("status", "COMPLETED"))
+                .andExpect(jsonPath("$.content.items.length()").value(0));
+
+        currentMember.set(42L);
+        mvc.perform(delete("/web/itineraries/100/members/88").contentType("application/json")
+                        .content("{\"commandId\":\"00000000-0000-0000-0000-000000002114\"}"))
+                .andExpect(status().isOk());
+        currentMember.set(88L);
+        mvc.perform(get("/web/itineraries/shared")).andExpect(jsonPath("$.content.items.length()").value(0));
+    }
+
+    @Test
     void roleChangesImmediatelyAffectCoreItineraryReadAndWritePermissions() throws Exception {
         String inviteResponse = mvc.perform(post("/web/itineraries/100/member-invitations")
                         .contentType("application/json")

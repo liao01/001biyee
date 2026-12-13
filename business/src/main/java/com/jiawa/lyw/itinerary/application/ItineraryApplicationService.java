@@ -13,6 +13,17 @@ public interface ItineraryApplicationService {
             int limit
     );
 
+    /** 以已接受成员身份共享给当前会员的行程，不含其负责的行程。 */
+    ItineraryModels.PageSlice<SharedSummary> listShared(
+            long actorMemberId,
+            Set<ItineraryStatus> statuses,
+            String cursor,
+            int limit
+    );
+
+    record SharedSummary(ItineraryModels.Summary summary, ItineraryMemberAccessResolver.Access access) {
+    }
+
     ItineraryModels.Snapshot get(long actorMemberId, long itineraryId);
 
     ItineraryModels.Detail detail(long actorMemberId, long itineraryId);

@@ -45,6 +45,17 @@ public class ItineraryController {
         ));
     }
 
+    @GetMapping("/shared")
+    public ResponseEntity<CommonResp<ItineraryHttpModels.SharedPageResponse>> listShared(
+            @RequestParam(name = "status", required = false) Set<ItineraryStatus> statuses,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") int limit
+    ) {
+        return ok(ItineraryHttpModels.SharedPageResponse.from(
+                itineraries.listShared(currentMember.memberId(), statuses, cursor, limit)
+        ));
+    }
+
     @PostMapping
     public ResponseEntity<CommonResp<ItineraryHttpModels.CommandResponse>> create(
             @RequestBody ItineraryHttpModels.CommandRequest<ItineraryHttpModels.CreatePayload> request

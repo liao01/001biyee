@@ -112,6 +112,29 @@
   margin: var(--travel-space-1) 0;
 }
 
+.itinerary-card__access {
+  color: var(--travel-color-text-muted);
+  font-size: 12px;
+}
+
+.itinerary-shared {
+  margin-top: var(--travel-space-8, 40px);
+}
+
+.itinerary-shared__header {
+  margin-bottom: var(--travel-space-4);
+}
+
+.itinerary-shared__header h2 {
+  font-size: 22px;
+  margin: 0 0 var(--travel-space-1);
+}
+
+.itinerary-shared__header p {
+  color: var(--travel-color-text-secondary);
+  margin: 0;
+}
+
 .itinerary-card__link {
   color: var(--travel-color-brand-strong);
   display: inline-block;

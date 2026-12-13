@@ -338,12 +338,33 @@ public final class MyBatisItineraryRepository implements ItineraryRepository {
             int limit
     ) {
         return mapper.findSummaries(ownerMemberId, statuses, cursorUpdatedAt, cursorId, limit).stream()
-                .map(row -> new ItineraryModels.Summary(
-                        row.id(), row.title(), row.startDate(), row.endDate(),
-                        row.primaryDestination(), ItineraryStatus.valueOf(row.status()),
-                        row.version(), row.updatedAt()
-                ))
+                .map(MyBatisItineraryRepository::summary)
                 .toList();
+    }
+
+    @Override
+    public List<ItineraryModels.Summary> findSharedSummaries(
+            long memberId,
+            java.util.Collection<Long> itineraryIds,
+            List<ItineraryStatus> statuses,
+            Instant cursorUpdatedAt,
+            Long cursorId,
+            int limit
+    ) {
+        if (itineraryIds.isEmpty()) {
+            return List.of();
+        }
+        return mapper.findSharedSummaries(memberId, itineraryIds, statuses, cursorUpdatedAt, cursorId, limit).stream()
+                .map(MyBatisItineraryRepository::summary)
+                .toList();
+    }
+
+    private static ItineraryModels.Summary summary(ItineraryRows.SummaryRow row) {
+        return new ItineraryModels.Summary(
+                row.id(), row.title(), row.startDate(), row.endDate(),
+                row.primaryDestination(), ItineraryStatus.valueOf(row.status()),
+                row.version(), row.updatedAt()
+        );
     }
 
     private static ItineraryModels.PlaceReference placeReference(

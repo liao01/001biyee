@@ -19,7 +19,7 @@ describe('行程 HTTP 适配器', () => {
     expect(calls).toEqual([{ method: 'patch', url: '/lyw/web/itineraries/42', data: command }])
     expect(result).toEqual({ itineraryId: '9007199254740991', itemId: '8' })
     expect(Object.keys(api).sort()).toEqual([
-      'addItem', 'copyPublic', 'create', 'deleteItem', 'get', 'getPublic', 'list',
+      'addItem', 'copyPublic', 'create', 'deleteItem', 'get', 'getPublic', 'list', 'listShared',
       'publicationStatus', 'reorderItems', 'replaceDestinations', 'setPublication', 'transition', 'updateItem', 'updateOverview',
     ])
   })
@@ -51,6 +51,7 @@ describe('行程 HTTP 适配器', () => {
     const api = createItineraryHttp(http)
     const command = { commandId: 'cmd', expectedVersion: 1, payload: {} }
     await api.list({ status: ['DRAFT'], cursor: 'next', limit: 10 })
+    await api.listShared({ status: ['PLANNED', 'IN_PROGRESS'], limit: 10 })
     await api.create(command)
     await api.get('1')
     await api.replaceDestinations('1', command)
@@ -65,7 +66,7 @@ describe('行程 HTTP 适配器', () => {
     await api.copyPublic('public-id', 'cmd')
 
     expect(calls).toEqual([
-      'get /lyw/web/itineraries', 'post /lyw/web/itineraries', 'get /lyw/web/itineraries/1',
+      'get /lyw/web/itineraries', 'get /lyw/web/itineraries/shared', 'post /lyw/web/itineraries', 'get /lyw/web/itineraries/1',
       'put /lyw/web/itineraries/1/destinations', 'post /lyw/web/itineraries/1/items',
       'patch /lyw/web/itineraries/1/items/2', 'delete /lyw/web/itineraries/1/items/2',
       'put /lyw/web/itineraries/1/days/3/item-order',
@@ -73,5 +74,12 @@ describe('行程 HTTP 适配器', () => {
       'get /lyw/web/itineraries/1/publication', 'put /lyw/web/itineraries/1/publication',
       'get /lyw/web/public-itineraries/public-id', 'post /lyw/web/public-itineraries/public-id/copies',
     ])
+  })
+
+  it('共享行程列表与自己的列表使用相同的状态参数格式', async () => {
+    const configs = []
+    const api = createItineraryHttp({ request: async (config) => { configs.push(config); return { data: { success: true, content: { items: [] } } } } })
+    await api.listShared({ status: ['PLANNED', 'IN_PROGRESS'], limit: 50 })
+    expect(configs[0].params).toEqual({ status: 'PLANNED,IN_PROGRESS', limit: 50 })
   })
 })

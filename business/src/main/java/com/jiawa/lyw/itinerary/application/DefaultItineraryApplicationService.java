@@ -337,6 +337,38 @@ public class DefaultItineraryApplicationService implements
 
     @Override
     @Transactional(readOnly = true)
+    public ItineraryModels.PageSlice<SharedSummary> listShared(
+            long actorMemberId,
+            Set<ItineraryStatus> statuses,
+            String cursor,
+            int limit
+    ) {
+        if (actorMemberId <= 0 || limit < 1 || limit > MAX_PAGE_SIZE) {
+            throw invalidItinerary();
+        }
+        List<ItineraryStatus> selectedStatuses = normalizeStatuses(statuses);
+        Cursor decoded = decodeCursor(cursor);
+        java.util.Map<Long, ItineraryMemberAccessResolver.Access> shared = accessPolicy.sharedItineraries(actorMemberId);
+        if (shared.isEmpty()) {
+            return new ItineraryModels.PageSlice<>(List.of(), null);
+        }
+        List<ItineraryModels.Summary> rows = repository.findSharedSummaries(
+                actorMemberId,
+                shared.keySet(),
+                selectedStatuses,
+                decoded == null ? null : decoded.updatedAt(),
+                decoded == null ? null : decoded.id(),
+                limit + 1
+        );
+        boolean hasMore = rows.size() > limit;
+        List<ItineraryModels.Summary> page = hasMore ? rows.subList(0, limit) : rows;
+        String next = hasMore ? encodeCursor(page.get(page.size() - 1)) : null;
+        return new ItineraryModels.PageSlice<>(
+                page.stream().map(summary -> new SharedSummary(summary, shared.get(summary.id()))).toList(), next);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public ItineraryModels.Snapshot get(long actorMemberId, long itineraryId) {
         if (actorMemberId <= 0 || itineraryId <= 0) {
             throw notFound();

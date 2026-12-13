@@ -8,6 +8,7 @@
 - **唯一负责人**只保存于 `itinerary.owner_member_id`。协作成员表没有 `owner_member_id`，也没有 `OWNER` 角色；负责人转让在行程所有权与协作关系的同一事务中完成。
 - [`ItineraryCollaborationApplicationService`](../../business/src/main/java/com/jiawa/lyw/itinerarycollaboration/application/ItineraryCollaborationApplicationService.java) 是协作模块唯一正式应用边界。它只依赖身份目录和行程所有权的 `application` 接口；其他模块不得访问协作 Mapper、行对象或 SQL。
 - 行程模块通过 `ItineraryMemberAccessResolver` 的正式端口查询已接受关系。未接受、拒绝、撤销和移除关系不授予读写权限；角色、邀请、通知和浏览器状态都不是独立授权事实源。
+- 同一端口也提供会员全部已接受关系（行程编号与访问级别），供行程模块的“共享给我的行程”列表使用；行程模块只按这些编号读取自己的行程表，不读取协作表。
 - HTTP 路由及 CommonResp 结构以 [`ItineraryCollaborationController.java`](../../business/src/main/java/com/jiawa/lyw/itinerarycollaboration/api/ItineraryCollaborationController.java) 为准；可执行工作流契约以 [`ItineraryCollaborationHttpIT.java`](../../business/src/test/java/com/jiawa/lyw/itinerarycollaboration/api/ItineraryCollaborationHttpIT.java) 为准。
 
 ## 四张正式协作表

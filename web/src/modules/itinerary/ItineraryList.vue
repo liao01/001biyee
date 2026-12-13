@@ -49,6 +49,37 @@
         <span class="itinerary-card__link">打开行程 <span aria-hidden="true">→</span></span>
       </RouterLink>
     </section>
+
+    <section v-if="!loading && (sharedItems.length || sharedError)" class="itinerary-shared" aria-labelledby="shared-itineraries-title">
+      <header class="itinerary-shared__header">
+        <h2 id="shared-itineraries-title">共享给我的行程</h2>
+        <p>其他旅行者邀请你一起规划的行程。</p>
+      </header>
+      <div v-if="sharedError" class="itinerary-state" role="alert">
+        <p>{{ sharedError }}</p>
+        <button class="travel-secondary-button" type="button" aria-label="重试加载共享行程" @click="loadShared">重试</button>
+      </div>
+      <div v-else class="itinerary-grid" role="list" aria-label="共享行程列表">
+        <RouterLink
+          v-for="item in sharedItems"
+          :key="item.id"
+          role="listitem"
+          class="itinerary-card travel-panel"
+          :to="`/itineraries/${item.id}`"
+        >
+          <div class="itinerary-card__topline">
+            <span :class="['itinerary-status', `itinerary-status--${item.status.toLowerCase()}`]">
+              {{ statusLabel(item.status) }}
+            </span>
+            <span class="itinerary-card__access">{{ accessLabel(item.access) }}</span>
+          </div>
+          <h2>{{ item.title }}</h2>
+          <p class="itinerary-card__destination">{{ item.primaryDestination }}</p>
+          <p class="itinerary-card__dates">{{ formatDateRange(item.startDate, item.endDate) }}</p>
+          <span class="itinerary-card__link">打开行程 <span aria-hidden="true">→</span></span>
+        </RouterLink>
+      </div>
+    </section>
   </main>
 </template>
 
@@ -60,6 +91,8 @@ import './itinerary.css'
 
 const api = inject(itineraryHttpKey, itineraryHttp)
 const items = ref([])
+const sharedItems = ref([])
+const sharedError = ref('')
 const loading = ref(true)
 const errorMessage = ref('')
 const selectedStatus = ref('')
@@ -75,6 +108,7 @@ const labels = {
 }
 
 const statusLabel = (status) => labels[status] || status
+const accessLabel = (access) => ({ EDITOR: '可编辑', READER: '只读' }[access] || '协作成员')
 const formatUpdatedAt = (value) => {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '未知时间'
@@ -82,14 +116,29 @@ const formatUpdatedAt = (value) => {
     month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }).format(date)
 }
-const load = async () => {
-  loading.value = true
+const selectedStatuses = () => (selectedStatus.value ? selectedStatus.value.split(',') : undefined)
+// 共享行程单独加载：读取失败只影响共享分组，不影响自己负责的行程。
+const loadShared = async () => {
+  sharedError.value = ''
+  try {
+    sharedItems.value = (await api.listShared({ status: selectedStatuses(), limit: 50 })).items
+  } catch (error) {
+    sharedItems.value = []
+    sharedError.value = error.message || '暂时无法读取共享行程，请重试。'
+  }
+}
+const loadOwned = async () => {
   errorMessage.value = ''
   try {
-    const statuses = selectedStatus.value ? selectedStatus.value.split(',') : undefined
-    items.value = (await api.list({ status: statuses, limit: 50 })).items
+    items.value = (await api.list({ status: selectedStatuses(), limit: 50 })).items
   } catch (error) {
     errorMessage.value = error.message || '暂时无法读取行程，请重试。'
+  }
+}
+const load = async () => {
+  loading.value = true
+  try {
+    await Promise.all([loadOwned(), loadShared()])
   } finally {
     loading.value = false
   }

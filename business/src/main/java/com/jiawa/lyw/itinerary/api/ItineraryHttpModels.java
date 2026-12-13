@@ -1,6 +1,8 @@
 package com.jiawa.lyw.itinerary.api;
 
+import com.jiawa.lyw.itinerary.application.ItineraryApplicationService;
 import com.jiawa.lyw.itinerary.application.ItineraryCommands;
+import com.jiawa.lyw.itinerary.application.ItineraryMemberAccessResolver;
 import com.jiawa.lyw.itinerary.domain.ItineraryModels;
 import com.jiawa.lyw.itinerary.domain.ItineraryStatus;
 
@@ -132,6 +134,33 @@ public final class ItineraryHttpModels {
     public record PageResponse(List<SummaryResponse> items, String nextCursor) {
         static PageResponse from(ItineraryModels.PageSlice<ItineraryModels.Summary> page) {
             return new PageResponse(page.items().stream().map(SummaryResponse::from).toList(), page.nextCursor());
+        }
+    }
+
+    public record SharedSummaryResponse(
+            String id,
+            String title,
+            LocalDate startDate,
+            LocalDate endDate,
+            String primaryDestination,
+            ItineraryStatus status,
+            long version,
+            String updatedAt,
+            ItineraryMemberAccessResolver.Access access
+    ) {
+        static SharedSummaryResponse from(ItineraryApplicationService.SharedSummary shared) {
+            ItineraryModels.Summary summary = shared.summary();
+            return new SharedSummaryResponse(
+                    Long.toString(summary.id()), summary.title(), summary.startDate(), summary.endDate(),
+                    summary.primaryDestination(), summary.status(), summary.version(), summary.updatedAt().toString(),
+                    shared.access()
+            );
+        }
+    }
+
+    public record SharedPageResponse(List<SharedSummaryResponse> items, String nextCursor) {
+        static SharedPageResponse from(ItineraryModels.PageSlice<ItineraryApplicationService.SharedSummary> page) {
+            return new SharedPageResponse(page.items().stream().map(SharedSummaryResponse::from).toList(), page.nextCursor());
         }
     }
 

@@ -290,4 +290,28 @@
     ORDER BY i.updated_at DESC, i.id DESC
     LIMIT #{limit}
   </select>
+
+  <!-- 共享行程的编号由协作模块经访问策略提供；本查询不读取协作表。 -->
+  <select id="findSharedSummaries" resultType="com.jiawa.lyw.itinerary.infrastructure.ItineraryRows$SummaryRow">
+    SELECT i.id, i.title, i.start_date, i.end_date,
+           (SELECT d.name FROM itinerary_destination d
+            WHERE d.itinerary_id = i.id ORDER BY d.position, d.id LIMIT 1) AS primary_destination,
+           i.status, i.version, i.updated_at
+    FROM itinerary i
+    WHERE i.id IN
+      <foreach collection="itineraryIds" item="itineraryId" open="(" separator="," close=")">
+        #{itineraryId}
+      </foreach>
+      AND i.owner_member_id &lt;&gt; #{memberId}
+      AND i.status IN
+      <foreach collection="statuses" item="status" open="(" separator="," close=")">
+        #{status}
+      </foreach>
+      <if test="cursorUpdatedAt != null and cursorId != null">
+        AND (i.updated_at &lt; #{cursorUpdatedAt}
+             OR (i.updated_at = #{cursorUpdatedAt} AND i.id &lt; #{cursorId}))
+      </if>
+    ORDER BY i.updated_at DESC, i.id DESC
+    LIMIT #{limit}
+  </select>
 </mapper>

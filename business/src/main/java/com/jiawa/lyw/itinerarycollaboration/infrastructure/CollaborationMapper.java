@@ -44,6 +44,11 @@ public interface CollaborationMapper {
             @Param("memberId") long memberId
     );
 
+    List<ActiveMembershipRow> findActiveMemberships(@Param("memberId") long memberId);
+
+    record ActiveMembershipRow(long itineraryId, String role) {
+    }
+
     void insertCommand(
             @Param("id") long id,
             @Param("commandId") String commandId,

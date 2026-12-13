@@ -172,4 +172,13 @@ public interface ItineraryMapper {
             @Param("cursorId") Long cursorId,
             @Param("limit") int limit
     );
+
+    List<ItineraryRows.SummaryRow> findSharedSummaries(
+            @Param("memberId") long memberId,
+            @Param("itineraryIds") java.util.Collection<Long> itineraryIds,
+            @Param("statuses") List<ItineraryStatus> statuses,
+            @Param("cursorUpdatedAt") Instant cursorUpdatedAt,
+            @Param("cursorId") Long cursorId,
+            @Param("limit") int limit
+    );
 }

@@ -60,6 +60,12 @@
     WHERE itinerary_id = #{itineraryId} AND member_id = #{memberId} AND state = 'ACTIVE'
   </select>
 
+  <select id="findActiveMemberships" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationMapper$ActiveMembershipRow">
+    SELECT itinerary_id, role
+    FROM itinerary_collaboration_member
+    WHERE member_id = #{memberId} AND state = 'ACTIVE'
+  </select>
+
   <insert id="insertCommand">
     INSERT INTO itinerary_collaboration_command
       (id, command_id, actor_member_id, operation, itinerary_id, request_hash, created_at)

@@ -17,4 +17,12 @@ public final class RepositoryBackedItineraryMemberAccessResolver implements Itin
                         ? Access.EDITOR : Access.READER)
                 .orElse(Access.NONE);
     }
+
+    @Override
+    public java.util.Map<Long, Access> findActiveItineraries(long memberId) {
+        return repository.findActiveMemberships(memberId).entrySet().stream().collect(
+                java.util.stream.Collectors.toUnmodifiableMap(java.util.Map.Entry::getKey,
+                        entry -> entry.getValue() == com.jiawa.lyw.itinerarycollaboration.domain.CollaborationModels.MemberRole.EDITOR
+                                ? Access.EDITOR : Access.READER));
+    }
 }

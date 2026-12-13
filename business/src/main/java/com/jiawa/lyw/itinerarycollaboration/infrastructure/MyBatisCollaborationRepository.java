@@ -63,6 +63,12 @@ public final class MyBatisCollaborationRepository implements CollaborationReposi
     }
 
     @Override
+    public java.util.Map<Long, MemberRole> findActiveMemberships(long memberId) {
+        return mapper.findActiveMemberships(memberId).stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                CollaborationMapper.ActiveMembershipRow::itineraryId, row -> MemberRole.valueOf(row.role())));
+    }
+
+    @Override
     public void reserveCommand(NewCommand command) {
         mapper.insertCommand(
                 command.id(), command.commandId().toString(), command.actorMemberId(),

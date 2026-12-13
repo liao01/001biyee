@@ -47,6 +47,23 @@ class CollaborativeItineraryAccessPolicyTests {
         assertNotFound(() -> policy.assertCanEdit(9L, ITINERARY_ID, OWNER_ID));
     }
 
+    @Test
+    void sharedItinerariesKeepOnlyReadableAccessFromTheCollaborationResolver() {
+        ItineraryAccessPolicy policy = new CollaborativeItineraryAccessPolicy(new ItineraryMemberAccessResolver() {
+            public ItineraryMemberAccessResolver.Access findActiveAccess(long itineraryId, long memberId) { return NONE; }
+            public java.util.Map<Long, ItineraryMemberAccessResolver.Access> findActiveItineraries(long memberId) {
+                return java.util.Map.of(1L, READER, 2L, EDITOR, 3L, NONE);
+            }
+        });
+
+        assertEquals(java.util.Map.of(1L, READER, 2L, EDITOR), policy.sharedItineraries(8L));
+    }
+
+    @Test
+    void ownerOnlyPolicyHasNoSharedItineraries() {
+        assertEquals(java.util.Map.of(), new OwnerOnlyItineraryAccessPolicy().sharedItineraries(8L));
+    }
+
     private static ItineraryAccessPolicy policy(ItineraryMemberAccessResolver resolver) {
         return new CollaborativeItineraryAccessPolicy(resolver);
     }

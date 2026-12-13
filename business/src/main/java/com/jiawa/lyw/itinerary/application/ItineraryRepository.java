@@ -129,6 +129,16 @@ public interface ItineraryRepository {
             int limit
     );
 
+    /** 指定行程中不属于该会员负责的摘要，按与 findSummaries 相同的游标顺序分页。 */
+    List<ItineraryModels.Summary> findSharedSummaries(
+            long memberId,
+            java.util.Collection<Long> itineraryIds,
+            List<ItineraryStatus> statuses,
+            Instant cursorUpdatedAt,
+            Long cursorId,
+            int limit
+    );
+
     record StoredCommand(
             UUID commandId,
             long memberId,

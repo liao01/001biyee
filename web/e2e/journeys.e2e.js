@@ -11,6 +11,8 @@ test.describe('关键旅程：演示数据', () => {
     for (const key of ['in_progress', 'completed', 'planned']) {
       await expect(page.getByRole('heading', { name: tripTitle(demo, key) })).toBeVisible()
     }
+    // 负责人没有被邀请到他人的行程，不显示共享分组。
+    await expect(page.getByRole('region', { name: '共享给我的行程' })).toHaveCount(0)
   })
 
   test('进行中的行程展示实际到访、共同费用和协作成员', async ({ page }) => {
@@ -47,10 +49,18 @@ test.describe('关键旅程：演示数据', () => {
     await expect(travelogue.getByText('拙政园').first()).toBeVisible()
   })
 
-  test('受邀成员可以通过链接打开共享的进行中行程，但打不开负责人的其他行程', async ({ page }) => {
-    // 当前“我的行程”列表只列出自己负责的行程；协作者通过邀请或通知链接进入共享行程。
+  test('受邀成员在“共享给我的行程”分组中看到共享行程，打不开负责人的其他行程', async ({ page }) => {
     await login(page, demo.accounts.companion)
-    await page.goto(`/itineraries/${demo.itineraries.in_progress}`)
+    await page.goto('/itineraries')
+    const shared = page.getByRole('region', { name: '共享给我的行程' })
+    const card = shared.getByRole('listitem').filter({ hasText: tripTitle(demo, 'in_progress') })
+    await expect(card).toBeVisible()
+    await expect(card.getByText('可编辑')).toBeVisible()
+    await expect(shared.getByText(tripTitle(demo, 'planned'))).toHaveCount(0)
+    // 同行者自己没有负责的行程，共享行程不会混入自己的列表。
+    await expect(page.getByRole('heading', { name: '还没有行程' })).toBeVisible()
+
+    await card.click()
     await expect(page.getByRole('heading', { level: 1, name: tripTitle(demo, 'in_progress') })).toBeVisible()
     await page.goto(`/itineraries/${demo.itineraries.planned}`)
     await expect(page.getByRole('heading', { level: 1, name: tripTitle(demo, 'planned') })).toHaveCount(0)
