@@ -1,0 +1,69 @@
+# 2026-12-12 产品化验收检查（#32 部分）
+
+状态：**#32 未完成**。本记录只覆盖可在本地隔离环境验证的部分；#32 仍被 #30（举报处置与申诉）阻塞，备份恢复与部署回滚演练、稳定演示数据和浏览器端到端旅程尚未交付。本文不代表任何正式环境已部署或已通过验收。
+
+## 范围与环境
+
+- 分支：`codex/20260829-intelligent-travel-platform`，已在本地合入 #28（行为驱动的混合推荐）与 #31（AI 运营与异步任务看板）；未推送，未合入 `master`。
+- #30 的工作仍在独立 worktree 中且未提交，本次未纳入。
+- 本机 Windows，JDK 17、Node.js 24（CI 使用 22）。MySQL 测试使用一次性带标签容器 `mysql:8.4.6`，结束后已删除；未连接任何生产或共享数据库，未调用真实邮件、AI、地图或预订供应商。
+
+## 门禁结果
+
+| CI 步骤 | 本地结果 |
+| --- | --- |
+| 后端 `mvn test`（单元、契约、ArchUnit 边界） | 338 项通过 |
+| 安全回归测试 | 37 项通过 |
+| 工作区与全部可达 Git 对象秘密扫描 | 0 项发现 |
+| 用户端 Vitest / 生产构建 / `npm audit` | 201 项通过 / 成功 / 0 漏洞 |
+| 管理端单元测试 / 生产构建 / `npm audit` | 7 项通过 / 成功 / 0 漏洞 |
+| Python 迁移与回归测试（隔离 MySQL） | 116 项中 115 项通过；Compose 契约测试失败，原因见下 |
+| MySQL HTTP 与持久化集成测试 | 修复后，可执行的测试全部通过；依赖 Redis、OpenSearch 容器的测试未执行，原因见下 |
+
+### 本次修复
+
+- `PostDeleteAuthorizationIT` 在 #29 引入 `PostModerationService` 后无法装配测试上下文（与本次合并无关）。测试配置补充该协作者的替身后，2 项测试通过。
+- 管理端已有 `node --test` 测试从未进入 CI。新增 `npm test` 脚本，并在 CI 管理端任务中于构建前执行。
+
+### 未在本机执行的项目
+
+- Compose 契约测试：本机 `docker` 命令是 WSL 包装器，无法读取测试传入的 Windows 绝对路径。这是环境限制，CI 的 Linux runner 不受影响；需在 Linux 或 CI 中确认。
+- `ItineraryMapHttpIT`、`RedisRouteReferenceCacheIT`、`RedisBookingReferenceSearchCacheIT`、`IdentityRedisIT`、`OpenSearchIndexIT`、`DiscoverySyncOpenSearchIT`：需要 Testcontainers 访问 Docker 引擎，而本机 Java 进程无法连接 WSL 内的守护进程。需在 CI 的 `migration-tests` 与 `discovery-integration` 任务中确认。
+
+## 关键旅程的自动化证据
+
+下表把 #32 要求的关键旅程映射到已有的 HTTP 级自动化测试。这些测试覆盖服务端契约，不等同于浏览器端到端测试。
+
+| 旅程 | 主要证据 |
+| --- | --- |
+| 邮箱认证 | `IdentityHttpIT`（27 项）、`IdentitySocketIT`：注册、验证、登录、刷新轮换、登出撤销、一次性重置 |
+| AI 规划 | `ItineraryPlanningHttpIT`：生成、确认、拒绝，AI 不直接写正式行程；`RevisionProposalValidatorTests` |
+| 协作预算 | `ItineraryCollaborationHttpIT`、`ItineraryExpenseHttpIT`：角色权限、个人费用私有、共同费用分摊 |
+| 旅行执行 | `ItineraryExecutionHttpIT`：仅进行中可记录、计划与实际对比 |
+| 公开复制 | `ItineraryHttpIT`：仅负责人公开、公开快照排除私有数据、撤回不影响副本 |
+| 游记 | `TravelogueHttpIT`：仅已完成行程、确认后发布一次 |
+| 推荐 | `PreferenceHttpIT`、`RecommendationHttpIT`、`OfflineRecommendationEvaluationTests` |
+| 治理 | `PostModerationHttpIT`、`CommentModerationMySqlIT`、`ModerationStoreIT`；举报与申诉依赖 #30，**缺失** |
+| 运营 | `OperationsDashboardIT`、`OperationsTaskIT` |
+
+## 安全检查
+
+- 对象级权限：越权读写均由后端拒绝并有测试覆盖，例如 `activeReaderCannotManageMembersAndTheRequestDoesNotWriteCollaborationFacts`、`sharedExpenseCanBeReadButNotWrittenByReaderAndPersonalExpenseStaysPrivate`、`readerCanReadButCannotEditTheItinerary`，以及评论所有权测试。
+- 令牌：刷新单次轮换、登出撤销、重置后撤销全部会话、到期即拒绝，由 `IdentityHttpIT` 覆盖。
+- 隐私过滤：公开快照、游记投影、发现与推荐只读取公开字段，分别由 `onlyOwnerPublishesTheReviewedPlanWithoutPrivateDataAndCanWithdrawIt`、游记与推荐测试覆盖。
+- 依赖与秘密：两端 `npm audit` 0 漏洞；工作区与全部历史扫描 0 项发现。后端 Maven 依赖尚无自动化漏洞审计，列为待办。
+- 结论：本次检查未发现已知高危安全阻塞，但这不能替代 #30 落地后的完整复查。
+
+## 产品化差距（#32 剩余工作）
+
+1. **#30 举报与申诉**：未合入，治理旅程不完整。
+2. **部署拓扑**：`deploy/compose.yaml` 中没有 OpenSearch 和 MinIO，而 #26 发现搜索依赖 OpenSearch，平台规格要求对象存储使用 MinIO。正式部署前需要补齐，或明确降级方案。
+3. **备份恢复与部署回滚演练**：[运行手册](backup-and-restore.md)已存在，但尚未在获授权的隔离主机上演练，没有实测 RPO/RTO。
+4. **稳定演示数据**：需要通过各模块正式应用接口生成，不能用 SQL 直接写入领域表（否则会复制枚举和 JSON 格式）。需要先决定两点：演示账户如何绕过邮件验证，以及执行记录所需的“进行中”日期如何控制。
+5. **浏览器端到端旅程与可重复演示脚本**：仓库尚无浏览器 E2E 工具，需要先选型。
+6. **后端依赖漏洞审计**：CI 尚无 Maven 依赖扫描。
+7. **运行指标证据**：Prometheus 已部署，但还没有在运行环境中采集的指标记录。
+
+## 清理
+
+一次性 MySQL 容器按名称和批次标签核对后已删除，回查无残留。Maven、npm 构建产物位于各自被 Git 忽略的目录中。

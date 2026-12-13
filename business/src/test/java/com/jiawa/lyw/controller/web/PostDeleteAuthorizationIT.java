@@ -148,6 +148,7 @@ class PostDeleteAuthorizationIT {
                 factory.registerSingleton("userFollowService", mock(UserFollowService.class));
                 factory.registerSingleton("postCategoryService", mock(PostCategoryService.class));
                 factory.registerSingleton("postDetailService", mock(PostDetailService.class));
+                factory.registerSingleton("postModerationService", mock(PostModerationService.class));
             };
         }
     }
