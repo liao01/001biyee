@@ -5,6 +5,7 @@ import com.jiawa.lyw.moderation.application.ContentRiskService;
 import com.jiawa.lyw.moderation.application.ModerationReviewService;
 import com.jiawa.lyw.moderation.application.ModerationSubmissionService;
 import com.jiawa.lyw.moderation.application.ModerationVisibility;
+import com.jiawa.lyw.moderation.application.ReportSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.ResultSet;
@@ -72,13 +73,15 @@ public final class ModerationStore implements ModerationSubmissionService.Reposi
         jdbc.query(connection -> {
             PreparedStatement statement = connection.prepareStatement("SELECT " + FIELDS
                     + " FROM content_moderation_case WHERE state = ?"
+                    + " AND JSON_UNQUOTE(JSON_EXTRACT(candidate_json,'$.payload')) NOT LIKE ?"
                     + (after == null ? "" : " AND (created_at > ? OR (created_at = ? AND id > ?))")
                     + " ORDER BY created_at,id LIMIT ?",
                     ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
             // MySQL Connector/J streams rows with this value instead of buffering all image snapshots.
             statement.setFetchSize(Integer.MIN_VALUE);
             statement.setString(1, state.name());
-            int parameter = 2;
+            statement.setString(2, ReportSource.LEGACY + "%");
+            int parameter = 3;
             if (after != null) {
                 statement.setTimestamp(parameter++, Timestamp.from(after.createdAt()));
                 statement.setTimestamp(parameter++, Timestamp.from(after.createdAt()));
@@ -161,6 +164,15 @@ public final class ModerationStore implements ModerationSubmissionService.Reposi
                 (rs, row) -> readDecision(rs), caseId.toString());
     }
 
+    @Override
+    public boolean pendingAppeal(UUID caseId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM content_governance_request r
+                    LEFT JOIN content_governance_resolution d ON d.request_id=r.command_id
+                    WHERE r.case_id=? AND r.appealed_command_id IS NOT NULL AND d.command_id IS NULL)
+                """, Boolean.class, caseId.toString()));
+    }
+
     public boolean wasApproved(UUID caseId) {
         if (caseId == null) throw new IllegalArgumentException("审核候选无效");
         Long count = jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_decision WHERE case_id = ? AND action = ?",
@@ -171,8 +183,10 @@ public final class ModerationStore implements ModerationSubmissionService.Reposi
     public boolean wasPublished(UUID caseId) {
         if (caseId == null) throw new IllegalArgumentException("审核候选无效");
         Long count = jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_case c WHERE c.id = ? AND "
-                        + "((c.risk = ? AND c.state <> ?) OR EXISTS (SELECT 1 FROM content_moderation_decision d WHERE d.case_id = c.id AND d.action = ?))",
-                Long.class, caseId.toString(), ContentRiskService.Risk.LOW.name(), ModerationReviewService.State.PENDING.name(), ModerationReviewService.Action.APPROVE.name());
+                        + "(JSON_UNQUOTE(JSON_EXTRACT(candidate_json,'$.payload')) LIKE ? OR (c.risk = ? AND c.state <> ?) "
+                        + "OR EXISTS (SELECT 1 FROM content_moderation_decision d WHERE d.case_id = c.id AND d.action = ?))",
+                Long.class, caseId.toString(), ReportSource.LEGACY + "%", ContentRiskService.Risk.LOW.name(),
+                ModerationReviewService.State.PENDING.name(), ModerationReviewService.Action.APPROVE.name());
         return count != null && count > 0;
     }
 
@@ -180,7 +194,8 @@ public final class ModerationStore implements ModerationSubmissionService.Reposi
         var submission = find(caseId).orElseThrow(() -> new IllegalArgumentException("审核候选不存在"));
         if (submission.reviewCase().candidate().kind() != ContentRiskService.Kind.ITINERARY)
             throw new IllegalArgumentException("审核候选类型无效");
-        boolean everPublished = submission.assessment().risk() == ContentRiskService.Risk.LOW;
+        boolean everPublished = submission.assessment().risk() == ContentRiskService.Risk.LOW
+                || ReportSource.legacy(submission.reviewCase());
         boolean published = everPublished;
         long transitions = 0;
         for (var decision : history(caseId)) {
@@ -216,11 +231,13 @@ public final class ModerationStore implements ModerationSubmissionService.Reposi
             params.add(ModerationReviewService.State.DELETED.name());
             params.add(ContentRiskService.Risk.LOW.name());
             params.add(ModerationReviewService.Action.APPROVE.name());
+            params.add(ReportSource.LEGACY + "%");
             params.addAll(batch);
             String placeholders = String.join(",", java.util.Collections.nCopies(batch.size(), "?"));
             jdbc.query("SELECT target_ref, source_version, JSON_UNQUOTE(JSON_EXTRACT(candidate_json, '$.content')) AS reviewed_content "
                             + "FROM content_moderation_case c WHERE kind = ? AND state IN (?,?) "
-                            + "AND (risk = ? OR EXISTS (SELECT 1 FROM content_moderation_decision d WHERE d.case_id = c.id AND d.action = ?)) "
+                            + "AND (risk = ? OR EXISTS (SELECT 1 FROM content_moderation_decision d WHERE d.case_id = c.id AND d.action = ?) "
+                            + "OR JSON_UNQUOTE(JSON_EXTRACT(candidate_json, '$.payload')) LIKE ?) "
                             + "AND target_ref IN (" + placeholders + ")",
                     (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                         String id = rs.getString("target_ref");

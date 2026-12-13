@@ -19,6 +19,7 @@
           {{ copying ? '正在创建副本…' : signedIn ? '复制为独立草稿' : '登录后复制' }}
         </button>
       </header>
+      <ReportAction v-if="signedIn" :key="publicId + ':' + store.state.member.id" :target="{ publicId }" />
       <p v-if="copyError" class="itinerary-operation-error" role="alert">{{ copyError }}</p>
       <section class="itinerary-days" aria-labelledby="public-schedule">
         <h2 id="public-schedule">按日安排</h2>
@@ -40,6 +41,7 @@
 </template>
 
 <script setup>
+import ReportAction from '../governance/ReportAction.vue'
 import { computed, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import store from '../../store/index.js'

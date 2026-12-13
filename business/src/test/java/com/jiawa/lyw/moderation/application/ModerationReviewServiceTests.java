@@ -55,6 +55,7 @@ class ModerationReviewServiceTests {
         public Optional<ModerationReviewService.Decision> findDecision(UUID id) {
             return decisions.stream().filter(decision -> decision.commandId().equals(id)).findFirst();
         }
+        public boolean pendingAppeal(UUID caseId) { return false; }
         public void record(ModerationReviewService.Decision decision) { decisions.add(decision); }
     }
 }

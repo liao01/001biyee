@@ -5,6 +5,7 @@ import com.jiawa.lyw.moderation.application.ContentRiskService;
 import com.jiawa.lyw.moderation.application.ModerationReviewService;
 import com.jiawa.lyw.moderation.application.ModerationSubmissionService;
 import com.jiawa.lyw.moderation.application.ModerationTarget;
+import com.jiawa.lyw.moderation.application.ReportSource;
 import com.jiawa.lyw.moderation.application.ModerationVisibility;
 import com.jiawa.lyw.moderation.application.ModerationStatistics;
 import com.jiawa.lyw.moderation.application.ModerationPublicationHistory;
@@ -62,12 +63,18 @@ public class ModerationConfiguration {
 
     @Bean
     ModerationReviewService.Disposition moderationDisposition(ObjectProvider<ModerationTarget> targets,
-            ObjectProvider<MemberPublicationAuthorization> authorization) {
+            ObjectProvider<MemberPublicationAuthorization> authorization, ObjectProvider<ReportSource> reportSources) {
         return (candidate, action, permit) -> {
             if (action == ModerationReviewService.Action.APPROVE) {
                 var memberAuthorization = authorization.getIfAvailable();
                 if (memberAuthorization == null) throw new IllegalStateException("发布者权限服务不可用");
                 memberAuthorization.requireActiveForPublication(candidate.candidate().authorId());
+            }
+            if (ReportSource.legacy(candidate)) {
+                var surface = ReportSource.surface(candidate.candidate().kind());
+                reportSources.orderedStream().filter(s->s.supports(surface)).findFirst().orElseThrow(IllegalStateException::new)
+                        .applyLegacy(candidate,action,permit);
+                return;
             }
             var matching = targets.orderedStream().filter(target -> target.kind() == candidate.candidate().kind()).toList();
             if (matching.size() != 1) throw new IllegalStateException("审核目标不可用");
@@ -82,7 +89,8 @@ public class ModerationConfiguration {
     }
 
     @Bean
-    ModerationReviewService moderationReviewService(ModerationStore store, ModerationReviewService.Disposition disposition) {
-        return new ModerationReviewService(store, disposition, Clock.systemUTC());
+    ModerationReviewService moderationReviewService(ModerationStore store, ModerationReviewService.Disposition disposition,
+                                                     ObjectProvider<Clock> clock) {
+        return new ModerationReviewService(store, disposition, clock.getIfAvailable(Clock::systemUTC));
     }
 }

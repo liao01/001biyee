@@ -102,3 +102,9 @@ COPY_SOURCE_MIGRATION = MigrationSpec(
     apply_variable="apply_itinerary_copy_source_migration",
     schema_prefix="lyw_itinerary_copy_source_migration_test",
 )
+
+CONTENT_GOVERNANCE_MIGRATION = MigrationSpec(
+    name="content_governance",
+    apply_variable="apply_content_governance_migration",
+    schema_prefix="lyw_content_governance_migration_test",
+)

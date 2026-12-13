@@ -9,7 +9,7 @@ export const loadDemo = () => {
 }
 
 export const tripTitle = (demo, key) => {
-  const city = { in_progress: '杭州进行中', completed: '苏州已完成', planned: '成都计划' }[key]
+  const city = { in_progress: '杭州进行中', completed: '苏州已完成', planned: '成都计划', governance: '厦门治理' }[key]
   return `演示-${demo.label}-${city}`
 }
 

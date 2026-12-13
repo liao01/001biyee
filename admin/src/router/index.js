@@ -33,6 +33,9 @@ const routes = [
       },{
         path: 'moderation',
         component: Moderation
+      },{
+        path: 'governance',
+        component: () => import('../view/page/Governance.vue')
       }
     ]
   },

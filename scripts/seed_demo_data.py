@@ -40,8 +40,12 @@ class TripPlan:
 
 
 def plan_trips(today: dt.date, label: str) -> dict:
-    """进行中：昨天到后天；已完成：10 天前到 7 天前；计划中：30 天后起 3 天。"""
+    """进行中：昨天到后天；已完成：10 天前到 7 天前；计划中：30 天后起 3 天。
+
+    另有一段 20 天前结束的已完成行程，专供举报与申诉旅程公开并处置，不影响其他旅程使用的数据。
+    """
     return {
+        "governance": TripPlan("governance", f"演示-{label}-厦门治理", today - dt.timedelta(days=22), today - dt.timedelta(days=20)),
         "in_progress": TripPlan("in_progress", f"演示-{label}-杭州进行中", today - dt.timedelta(days=1), today + dt.timedelta(days=2)),
         "completed": TripPlan("completed", f"演示-{label}-苏州已完成", today - dt.timedelta(days=10), today - dt.timedelta(days=7)),
         "planned": TripPlan("planned", f"演示-{label}-成都计划", today + dt.timedelta(days=30), today + dt.timedelta(days=32)),
@@ -233,6 +237,18 @@ class Seeder:
         else:
             self.log("publication: pending manual review in the admin console")
 
+        governed = self.create_trip(owner["access"], trips["governance"], "厦门", [
+            ("鼓浪屿", "鼓浪屿", "09:00:00", "12:00:00", "35.00"),
+            ("沙坡尾", "沙坡尾", "15:00:00", "18:00:00", "0.00")])
+        self.transition(owner["access"], governed, "PLANNED", "IN_PROGRESS")
+        self.record_visits(owner["access"], governed, upto=trips["governance"].end)
+        self.transition(owner["access"], governed, "COMPLETED")
+        items = [item["title"] for _, item in self.planned_items(owner["access"], governed)]
+        status, outcome = self.command(owner["access"], "PUT", f"/web/itineraries/{governed}/publication", governed, {
+            "published": True, "labels": {"title": trips["governance"].title, "destinationNames": ["厦门"],
+                                          "itemTitles": items}}, accept=(200, 202))
+        governance = {"itinerary": governed, "publicId": outcome["reviewId"], "pendingReview": status == 202}
+
         upcoming = self.create_trip(owner["access"], trips["planned"], "成都", [
             ("宽窄巷子", "宽窄巷子", "14:00:00", "16:00:00", "0.00"),
             ("大熊猫基地", "成都大熊猫繁育研究基地", "08:00:00", "11:00:00", "55.00")])
@@ -244,6 +260,7 @@ class Seeder:
                          for role, account in self.accounts.items()},
             "itineraries": {"in_progress": active, "completed": done, "planned": upcoming},
             "publication": publication,
+            "governance": governance,
         }
 
 

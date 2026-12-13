@@ -13,6 +13,7 @@ import com.jiawa.lyw.moderation.application.ModerationReviewService;
 import com.jiawa.lyw.moderation.application.ModerationSubmissionService;
 import com.jiawa.lyw.moderation.application.ModerationTarget;
 import com.jiawa.lyw.moderation.application.ModerationPublicationHistory;
+import com.jiawa.lyw.moderation.application.ReportSource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +38,7 @@ import java.util.stream.Collectors;
 public class DefaultItineraryApplicationService implements
         ItineraryApplicationService, ItineraryPlaceApplicationService, ItineraryArrangementApplicationService,
         ItineraryOwnershipApplicationService, ItineraryFinancialAccessApplicationService,
-        ItineraryPublicationApplicationService, ModerationTarget {
+        ItineraryPublicationApplicationService, ModerationTarget, ReportSource {
     private static final String CREATE_OPERATION = "CREATE";
     private static final String CHANGE_PUBLICATION_OPERATION = "CHANGE_PUBLICATION";
     private static final String COPY_PUBLICATION_OPERATION = "COPY_PUBLICATION";
@@ -149,6 +150,50 @@ public class DefaultItineraryApplicationService implements
 
     @Override
     public ContentRiskService.Kind kind() { return ContentRiskService.Kind.ITINERARY; }
+
+    @Override
+    public boolean supports(Surface surface) { return surface == Surface.ITINERARY; }
+
+    @Override
+    public Evidence lockPublic(Surface surface, String publicId) {
+        UUID id = UUID.fromString(publicId);
+        var command = repository.findCommand(id).filter(c -> CHANGE_PUBLICATION_OPERATION.equals(c.operation())
+                && c.resultItineraryId()!=null && c.resultVersion()!=null).orElseThrow(IllegalStateException::new);
+        long itinerary = command.resultItineraryId();
+        repository.findSnapshotForUpdate(itinerary).orElseThrow(IllegalStateException::new);
+        var view = repository.findPublication(id,true).orElseThrow(IllegalStateException::new);
+        if (!repository.findPublicationId(itinerary).filter(id::equals).isPresent()) throw new IllegalStateException();
+        return new Evidence(kind(), Long.toString(itinerary),command.memberId(),command.resultVersion()-1,
+                view.plan().title(),encodeModeration(view.plan()),id,id.toString());
+    }
+
+    @Override
+    public void applyLegacy(ModerationReviewService.Case item, ModerationReviewService.Action action, ModerationPermit permit) {
+        permit.require(item,action);
+        var candidate=item.candidate();
+        long itinerary=Long.parseLong(item.target());
+        var snapshot=repository.findSnapshotForUpdate(itinerary).orElseThrow(IllegalStateException::new);
+        if (candidate.kind()!=kind() || !item.candidatePayload().equals(LEGACY+candidate.id()))
+            throw new IllegalStateException();
+        if (item.state()==ModerationReviewService.State.RESTRICTED) {
+            if (action==ModerationReviewService.Action.DELETE) return;
+            long changes=moderationHistory.itineraryTransitionsAfterFirstPublication(candidate.id());
+            if (snapshot.ownerMemberId()!=candidate.authorId() || snapshot.version()!=item.sourceVersion()+1+changes
+                    || repository.findPublicationId(itinerary).isPresent()) throw new IllegalStateException();
+            try {
+                var plan=moderationJson.readValue(candidate.content(),PublicPlan.class);
+                repository.savePublication(itinerary,new PublicView(candidate.id(),clock.instant(),plan));
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException(); }
+        } else {
+            var current=lockPublic(Surface.ITINERARY,candidate.id().toString());
+            if (!item.target().equals(current.target()) || current.author()!=candidate.authorId()
+                    || !current.content().equals(candidate.content()) || action==ModerationReviewService.Action.APPROVE)
+                throw new IllegalStateException();
+            repository.withdrawPublication(itinerary);
+            events.publishEvent(new PublicItineraryWithdrawn(candidate.id()));
+        }
+        bumpVersion(snapshot,clock.instant());
+    }
 
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)

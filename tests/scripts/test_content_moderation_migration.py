@@ -10,12 +10,16 @@ TABLES = ('content_moderation_case', 'content_moderation_decision')
 
 
 class ContentModerationMigrationTests(unittest.TestCase):
+    def bootstrap(self, mysql, schema):
+        mysql.execute((ROOT / 'sql/travel_share.sql').read_text(encoding='utf-8'), database=schema)
+        mysql.execute("DROP TABLE content_governance_resolution, content_governance_request", database=schema)
+
     def migrate(self, mysql, schema, apply=False):
         return run_sql_script(mysql, schema, MIGRATION, SPEC, apply=apply)
 
     def test_dry_run_apply_repeat_and_refuse_nonempty_drift(self):
         with temporary_schema(SPEC) as (mysql, schema):
-            mysql.execute((ROOT / 'sql/travel_share.sql').read_text(encoding='utf-8'), database=schema)
+            self.bootstrap(mysql, schema)
             expected = [mysql.execute('SHOW CREATE TABLE ' + table, database=schema) for table in TABLES]
             mysql.execute('DROP TABLE content_moderation_decision, content_moderation_case', database=schema)
             self.assertIn('missing_table_count', self.migrate(mysql, schema))
@@ -46,14 +50,14 @@ class ContentModerationMigrationTests(unittest.TestCase):
         )
         for mutation in mutations:
             with self.subTest(mutation=mutation), temporary_schema(SPEC) as (mysql, schema):
-                mysql.execute((ROOT / 'sql/travel_share.sql').read_text(encoding='utf-8'), database=schema)
+                self.bootstrap(mysql, schema)
                 mysql.execute(mutation, database=schema)
                 with self.assertRaises(RuntimeError):
                     self.migrate(mysql, schema, True)
 
     def test_recovers_missing_decision_table_and_enforces_constraints(self):
         with temporary_schema(SPEC) as (mysql, schema):
-            mysql.execute((ROOT / 'sql/travel_share.sql').read_text(encoding='utf-8'), database=schema)
+            self.bootstrap(mysql, schema)
             expected = mysql.execute('SHOW CREATE TABLE content_moderation_decision', database=schema)
             mysql.execute('DROP TABLE content_moderation_decision', database=schema)
             self.assertRegex(self.migrate(mysql, schema), r'1\s+0\s+4\s+4')

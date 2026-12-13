@@ -208,6 +208,30 @@ class ItineraryHttpIT {
     }
 
     @Test
+    void itineraryReportIsBoundToCurrentPublicSnapshot() throws Exception {
+        String owner = login("owner@example.com");
+        String visitor = login("other@example.com");
+        String itineraryId = create(owner, UUID.randomUUID().toString());
+        UUID publication = UUID.randomUUID();
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, """
+                {"commandId":"%s","expectedVersion":1,"payload":{"published":true,"labels":{
+                 "title":"测试数据-举报行程","destinationNames":["测试数据-杭州"],"itemTitles":[]}}}
+                """.formatted(publication)).andExpect(status().isOk());
+        String report = """
+                {"commandId":"%s","publicId":"%s","reason":"测试数据-行程举报"}
+                """;
+        performJson(post("/web/governance/reports"),visitor,report.formatted(UUID.randomUUID(),publication))
+                .andExpect(status().isNoContent());
+        performJson(post("/web/governance/reports"),owner,report.formatted(UUID.randomUUID(),publication))
+                .andExpect(status().isBadRequest());
+        performJson(put("/web/itineraries/{id}/publication", itineraryId), owner, """
+                {"commandId":"%s","expectedVersion":2,"payload":{"published":false}}
+                """.formatted(UUID.randomUUID())).andExpect(status().isOk());
+        performJson(post("/web/governance/reports"),visitor,report.formatted(UUID.randomUUID(),publication))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     void publishedItineraryCanBeRestrictedAndRestoredRepeatedly() throws Exception {
         String owner = login("owner@example.com");
         String itineraryId = create(owner, UUID.randomUUID().toString());
@@ -719,6 +743,8 @@ class ItineraryHttpIT {
     }
 
     private void cleanup() {
+        jdbc.update("DELETE FROM content_governance_resolution");
+        jdbc.update("DELETE FROM content_governance_request");
         jdbc.update("DELETE FROM content_moderation_decision");
         jdbc.update("DELETE FROM content_moderation_case");
         jdbc.update("DELETE FROM `user` WHERE login_name = 'IT-TEST-#29-admin'");
@@ -766,6 +792,9 @@ class ItineraryHttpIT {
     @EnableWebMvc
     @EnableTransactionManagement
     @Import({
+            com.jiawa.lyw.moderation.api.GovernanceController.class,
+            com.jiawa.lyw.moderation.application.GovernanceService.class,
+            com.jiawa.lyw.moderation.infrastructure.GovernanceStore.class,
             IdentityConfiguration.class, IdentityController.class, IdentityExceptionHandler.class,
             ItineraryConfiguration.class, ModerationConfiguration.class, ItineraryController.class, ItineraryPublicationController.class,
             ItineraryExceptionHandler.class, DiscoveryController.class,

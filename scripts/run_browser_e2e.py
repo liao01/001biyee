@@ -8,6 +8,10 @@
 
 import argparse
 import base64
+import hashlib
+import hmac
+import json
+import re
 import os
 import secrets
 import shutil
@@ -69,6 +73,43 @@ def backend_environment(base: dict, work_dir: Path, db_url: str, redis_host: str
     return env
 
 
+def admin_token(secret: str, admin_id: int, login_name: str, now: int | None = None) -> str:
+    """按后端 JwtUtil 的格式（HS256，密钥为 jwt.secret 的 UTF-8 字节）签发管理员令牌。
+
+    只用于本次一次性环境：密钥由本脚本随机生成，令牌只经环境变量交给浏览器旅程，不写入文件。
+    管理端登录需要图片验证码，浏览器旅程不经过登录页。
+    """
+    now = int(time.time()) if now is None else now
+
+    def part(value: dict) -> str:
+        raw = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+    signing_input = part({"typ": "JWT", "alg": "HS256"}) + "." + part(
+        # 字段名与 UserLoginResp 的字段一致（LoginName 首字母大写），后端按字段名把载荷转换回登录信息。
+        {"iat": now - 1, "nbf": now - 1, "exp": now + 3600, "id": admin_id, "LoginName": login_name})
+    signature = hmac.new(secret.encode("utf-8"), signing_input.encode("ascii"), hashlib.sha256).digest()
+    return signing_input + "." + base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii")
+
+
+def create_admins(db_url: str, env: dict, label: str) -> dict:
+    """在一次性数据库中登记两名无法登录的管理员：一名处理举报，另一名独立复核申诉。"""
+    match = re.match(r"jdbc:mysql://(127\.0\.0\.1|localhost):(\d+)/([A-Za-z0-9_]+)", db_url)
+    if not match:
+        raise SystemExit("browser E2E may only use a loopback database")
+    host, port, database = match.groups()
+    admins = {"reviewer": 990000001, "appeal_reviewer": 990000002}
+    rows = ",".join(
+        f"({admin_id},'e2e-{role.replace('_', '-')}-{label}','{secrets.token_hex(16)}')" for role, admin_id in admins.items())
+    mysql = shutil.which("mysql") or "mysql"
+    subprocess.run(
+        [mysql, "-h", host, "-P", port, "-u", env["DB_USERNAME"], database,
+         "-e", f"INSERT INTO `user` (id, login_name, password) VALUES {rows}"],
+        env=dict(env, MYSQL_PWD=env["DB_PASSWORD"]), check=True, capture_output=True)
+    return {role: admin_token(env["JWT_SECRET"], admin_id, f"e2e-{role.replace('_', '-')}-{label}")
+            for role, admin_id in admins.items()}
+
+
 def prepare_config(work_dir: Path) -> Path:
     config_dir = work_dir / "config"
     config_dir.mkdir(parents=True, exist_ok=True)
@@ -125,7 +166,10 @@ def main(argv=None) -> int:
             if seed_demo_data.main(["--base-url", base_url, "--mail-capture-dir", str(args.work_dir / "mail"),
                                     "--label", label, "--output-dir", str(args.work_dir)]) != 0:
                 return 1
-            e2e_env = dict(os.environ, E2E_DEMO_FILE=str(args.work_dir / f"demo-{label}.json"))
+            tokens = create_admins(args.db_url, env, label)
+            e2e_env = dict(os.environ, E2E_DEMO_FILE=str(args.work_dir / f"demo-{label}.json"),
+                           E2E_API_URL="http://127.0.0.1:8080", E2E_ADMIN_TOKEN=tokens["reviewer"],
+                           E2E_APPEAL_REVIEWER_TOKEN=tokens["appeal_reviewer"])
             return subprocess.run([npm, "run", "test:e2e"], cwd=PROJECT_ROOT / "web", env=e2e_env, check=False).returncode
         finally:
             backend.terminate()

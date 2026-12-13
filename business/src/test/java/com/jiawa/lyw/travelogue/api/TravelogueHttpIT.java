@@ -61,6 +61,7 @@ class TravelogueHttpIT {
     @Autowired PublicPostLookup publicPosts;
     @Autowired ItineraryPublicationApplicationService publications;
     @Autowired ModerationReviewService moderation;
+    @Autowired com.jiawa.lyw.moderation.application.GovernanceService governance;
     @Autowired ObjectMapper json;
     JdbcTemplate jdbc;
     @BeforeEach void prepare() {
@@ -108,6 +109,11 @@ class TravelogueHttpIT {
         assertEquals(List.of(publishedPost), publishedIds.after(0, 10));
         assertTrue(publishedIds.after(publishedPost, 10).isEmpty());
         assertEquals("测试标题", publicPosts.find(List.of(publishedPost)).get(0).title());
+        var reportId=java.util.UUID.randomUUID();
+        governance.report(84,reportId,com.jiawa.lyw.moderation.application.ReportSource.Surface.POST,
+                Long.toString(publishedPost),"测试数据-游记举报");
+        assertEquals(java.util.UUID.fromString("00000000-0000-0000-0000-000000002502"),
+                governance.evidence(reportId,7).caseId());
         var visibility = new TravelogueVisibility(publishedIds, publicPosts);
         var indexed = new PublicSearchDocument("travelogue", Long.toString(publishedPost), "过期标题", List.of());
         assertEquals("测试标题", visibility.current(List.of(indexed)).get(0).title());
@@ -267,7 +273,9 @@ class TravelogueHttpIT {
     MockMvc mvc(long actor) { return MockMvcBuilders.standaloneSetup(new TravelogueController(application,()->actor,publicPosts)).setControllerAdvice(new TravelogueExceptionHandler()).setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build(); }
     @Configuration @EnableTransactionManagement(proxyTargetClass=true)
     @MapperScan("com.jiawa.lyw.mapper")
-    @Import({ItineraryConfiguration.class,ModerationConfiguration.class,ItineraryCollaborationConfiguration.class,ItineraryExpenseConfiguration.class,ItineraryExecutionConfiguration.class,TravelogueConfiguration.class,com.jiawa.lyw.service.TraveloguePublishingConfiguration.class,PublicPostLookup.class})
+    @Import({ItineraryConfiguration.class,ModerationConfiguration.class,ItineraryCollaborationConfiguration.class,ItineraryExpenseConfiguration.class,ItineraryExecutionConfiguration.class,TravelogueConfiguration.class,com.jiawa.lyw.service.TraveloguePublishingConfiguration.class,PublicPostLookup.class,
+            com.jiawa.lyw.moderation.application.GovernanceService.class,
+            com.jiawa.lyw.moderation.infrastructure.GovernanceStore.class,com.jiawa.lyw.service.CommunityReportSource.class})
     static class Config {
         @Bean com.jiawa.lyw.identity.application.MemberPublicationAuthorization publicationAuthorization() { return id -> { }; }
         @Bean static org.springframework.core.convert.ConversionService conversionService(){ return org.springframework.boot.convert.ApplicationConversionService.getSharedInstance(); }

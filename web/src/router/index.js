@@ -22,6 +22,7 @@ const routes = [...identityRoutes, {
   redirect: "/CardList",
   children:[
     ...itineraryRoutes,
+    { path:'notices', component: () => import('../modules/governance/Notices.vue'), meta:{ requiresAuth:true } },
     {
       path:"CardList",
       component:CardList

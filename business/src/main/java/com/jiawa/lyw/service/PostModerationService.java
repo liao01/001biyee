@@ -126,10 +126,14 @@ public class PostModerationService implements ModerationTarget {
     @Override public int attachmentCount(ModerationReviewService.Case reviewed) {
         if (reviewed == null || reviewed.candidate().kind() != ContentRiskService.Kind.POST)
             throw new IllegalArgumentException("审核附件不可用");
+        if (com.jiawa.lyw.moderation.application.ReportSource.legacy(reviewed)) return 0;
         return request(reviewed).getImages().size();
     }
     @Override public Attachment attachment(ModerationReviewService.Case reviewed, int index) {
         requireReviewable(reviewed);
+        return reportedImage(reviewed,index);
+    }
+    Attachment reportedImage(ModerationReviewService.Case reviewed, int index) {
         var images = request(reviewed).getImages();
         if (index < 0 || index >= images.size()) throw new IllegalArgumentException("审核附件不存在");
         var image = PostImageInput.decode(images.get(index).getImageUrl());

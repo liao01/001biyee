@@ -891,4 +891,42 @@ CREATE TABLE operations_command (
     CONSTRAINT fk_operations_task FOREIGN KEY (task_id) REFERENCES operations_task (id)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET ascii COLLATE ascii_bin;
 
+DROP TABLE IF EXISTS content_governance_resolution;
+DROP TABLE IF EXISTS content_governance_request;
+
+CREATE TABLE content_governance_request (
+  command_id char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  case_id char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  reporter_id bigint NULL,
+  appealed_command_id char(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  public_ref varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  reason varchar(500) NOT NULL,
+  created_at datetime(3) NOT NULL,
+  PRIMARY KEY (command_id),
+  UNIQUE INDEX uk_governance_report (case_id, reporter_id),
+  UNIQUE INDEX uk_governance_appeal (appealed_command_id),
+  INDEX idx_governance_request_queue (created_at, command_id),
+  INDEX idx_governance_reporter (reporter_id, created_at),
+  INDEX idx_governance_case (case_id, created_at),
+  CONSTRAINT fk_governance_case FOREIGN KEY (case_id) REFERENCES content_moderation_case (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  CONSTRAINT fk_governance_reporter FOREIGN KEY (reporter_id) REFERENCES member (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  CONSTRAINT fk_governance_decision FOREIGN KEY (appealed_command_id) REFERENCES content_moderation_decision (command_id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  CONSTRAINT chk_governance_request CHECK ((reporter_id IS NULL) <> (appealed_command_id IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE content_governance_resolution (
+  command_id char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  request_id char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  admin_id bigint NOT NULL,
+  outcome varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  reason varchar(500) NOT NULL,
+  created_at datetime(3) NOT NULL,
+  PRIMARY KEY (command_id),
+  UNIQUE INDEX uk_governance_resolution (request_id),
+  INDEX idx_governance_reviewer (admin_id),
+  CONSTRAINT fk_governance_request FOREIGN KEY (request_id) REFERENCES content_governance_request (command_id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  CONSTRAINT fk_governance_reviewer FOREIGN KEY (admin_id) REFERENCES `user` (id) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  CONSTRAINT chk_governance_outcome CHECK (BINARY outcome IN ('DISMISS','RESTRICT','DELETE','UPHOLD','OVERTURN'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

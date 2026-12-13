@@ -11,6 +11,8 @@ import java.util.List;
 
 @Mapper
 public interface TravelogueMapper {
+    @Select("SELECT command_id FROM itinerary_travelogue_command WHERE post_id=#{id} AND operation='publish'")
+    String publicationCommand(@Param("id") long postId);
     @Select("""
             SELECT post_id FROM itinerary_travelogue_draft
             WHERE post_id IS NOT NULL AND post_id > #{after} ORDER BY post_id LIMIT #{limit}

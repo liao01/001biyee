@@ -49,6 +49,7 @@ public class ModerationReviewService {
     public interface Repository {
         Optional<Case> lock(UUID id);
         Optional<Decision> findDecision(UUID commandId);
+        boolean pendingAppeal(UUID caseId);
         void record(Decision decision);
     }
 
@@ -73,7 +74,8 @@ public class ModerationReviewService {
         if (isReplay(adminId, commandId, caseId, action, reason)) return;
         var candidate = repository.lock(caseId).orElseThrow(() -> new IllegalArgumentException("审核候选不存在"));
         if (isReplay(adminId, commandId, caseId, action, reason)) return;
-        if (!candidate.candidate().id().equals(caseId) || !candidate.state().allows(action))
+        if (!candidate.candidate().id().equals(caseId) || !candidate.state().allows(action)
+                || repository.pendingAppeal(caseId))
             throw new IllegalStateException("审核候选已处理");
         disposition.apply(candidate, action, ModerationPermit.issue(candidate, action));
         repository.record(new Decision(commandId, caseId, adminId, action, reason, clock.instant()));

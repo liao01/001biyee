@@ -51,6 +51,9 @@
       <a-menu-item key="/home/moderation">
         <router-link to="/home/moderation"><SafetyOutlined /><span>内容审核</span></router-link>
       </a-menu-item>
+      <a-menu-item key="/home/governance">
+        <router-link to="/home/governance"><SafetyOutlined /><span>举报与申诉</span></router-link>
+      </a-menu-item>
     </a-menu>
   </a-layout-sider>
 </template>

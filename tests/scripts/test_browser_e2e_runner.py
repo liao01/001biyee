@@ -5,8 +5,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import base64
+import hashlib
+import hmac
+import json
+import secrets
+from unittest import mock
+
 from scripts.run_browser_e2e import (
-    EXAMPLE_CONFIG, SECRET_VARIABLES, UNREACHABLE, backend_environment, find_jar, prepare_config,
+    EXAMPLE_CONFIG, SECRET_VARIABLES, UNREACHABLE, admin_token, backend_environment, create_admins, find_jar,
+    prepare_config,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,6 +73,41 @@ class BackendFilesTests(unittest.TestCase):
             (target / "business-0.0.2-SNAPSHOT.jar").touch()
             with self.assertRaises(SystemExit):
                 find_jar(target)
+
+
+def decode(segment: str) -> dict:
+    return json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+
+
+class AdminTokenTests(unittest.TestCase):
+    # 每次运行随机生成，测试只校验格式与签名算法。
+    SECRET = secrets.token_urlsafe(32)
+
+    def test_token_matches_the_backend_admin_login_format(self):
+        header, payload, signature = admin_token(self.SECRET, 990000001, "e2e-reviewer-x", now=1_000_000).split(".")
+        self.assertEqual({"typ": "JWT", "alg": "HS256"}, decode(header))
+        claims = decode(payload)
+        # UserLoginResp 的字段是 LoginName；后端按字段名还原，写成 loginName 会被拒绝。
+        self.assertEqual({"iat", "nbf", "exp", "id", "LoginName"}, set(claims))
+        self.assertEqual((990000001, "e2e-reviewer-x"), (claims["id"], claims["LoginName"]))
+        self.assertTrue(claims["iat"] <= 1_000_000 < claims["exp"] <= 1_000_000 + 3600)
+        expected = hmac.new(self.SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
+        self.assertEqual(base64.urlsafe_b64encode(expected).rstrip(b"=").decode(), signature)
+
+    def test_admins_are_only_created_in_a_loopback_database(self):
+        env = {"DB_USERNAME": "root", "DB_PASSWORD": "change-me", "JWT_SECRET": self.SECRET}
+        with mock.patch("scripts.run_browser_e2e.subprocess.run") as run:
+            with self.assertRaises(SystemExit):
+                create_admins("jdbc:mysql://db.example.com:3306/travel_share", env, "x")
+            run.assert_not_called()
+            tokens = create_admins("jdbc:mysql://127.0.0.1:3306/travel_share?characterEncoding=UTF8", env, "x")
+        self.assertEqual({"reviewer", "appeal_reviewer"}, set(tokens))
+        self.assertNotEqual(tokens["reviewer"], tokens["appeal_reviewer"])
+        command = run.call_args.args[0]
+        # 口令只经 MYSQL_PWD 传入子进程，不出现在命令行参数中。
+        self.assertNotIn("change-me", " ".join(command))
+        self.assertEqual("change-me", run.call_args.kwargs["env"]["MYSQL_PWD"])
+        self.assertIn("INSERT INTO `user`", command[-1])
 
 
 class BrowserE2eCiContractTests(unittest.TestCase):

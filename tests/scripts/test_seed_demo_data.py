@@ -21,7 +21,11 @@ class DemoSeedPlanTests(unittest.TestCase):
         self.assertTrue(active.start < today < active.end)
         self.assertTrue(done.end < today)
         self.assertTrue(planned.start > today)
+        # 治理旅程使用独立的已完成行程，不与其他旅程共享公开版本。
+        governed = trips["governance"]
+        self.assertTrue(governed.end < done.start)
         self.assertTrue(all(trip.title.startswith("演示-t1-") for trip in trips.values()))
+        self.assertEqual(len(trips), len({trip.title for trip in trips.values()}))
 
     def test_only_loopback_backends_are_accepted(self):
         for url in ("http://127.0.0.1:8080/lyw", "http://localhost:8080/lyw/", "http://[::1]:8080/lyw", "http://app.localhost/lyw"):

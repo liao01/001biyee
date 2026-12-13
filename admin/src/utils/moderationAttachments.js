@@ -1,5 +1,5 @@
 // Owns object URLs so stale requests cannot retain candidate attachments.
-export function createAttachmentLoader(http, root, urls = URL) {
+export function createAttachmentLoader(http, root, urls = URL, collection = 'cases') {
   let generation = 0
   let owned = []
   function clear() {
@@ -12,7 +12,7 @@ export function createAttachmentLoader(http, root, urls = URL) {
     const current = generation
     const results = await Promise.all(Array.from({ length: count }, async (_, index) => {
       try {
-        const response = await http.get(`${root}/cases/${encodeURIComponent(id)}/attachments/${index}`, { responseType: 'blob' })
+        const response = await http.get(`${root}/${collection}/${encodeURIComponent(id)}/attachments/${index}`, { responseType: 'blob' })
         if (current !== generation) return null
         if (!response.data?.type?.startsWith('image/')) throw new Error('invalid image')
         const url = urls.createObjectURL(response.data)

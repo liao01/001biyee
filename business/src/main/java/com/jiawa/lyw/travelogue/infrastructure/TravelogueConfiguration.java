@@ -22,6 +22,10 @@ import java.time.Duration;
 @MapperScan(basePackageClasses = TravelogueMapper.class, annotationClass = Mapper.class)
 public class TravelogueConfiguration {
     @Bean
+    com.jiawa.lyw.travelogue.application.PublishedTravelogueCommand publishedTravelogueCommand(TravelogueMapper mapper) {
+        return id -> java.util.Optional.ofNullable(mapper.publicationCommand(id)).map(java.util.UUID::fromString);
+    }
+    @Bean
     com.jiawa.lyw.travelogue.application.PublishedTravelogueIds publishedTravelogueIds(TravelogueMapper mapper) {
         return new com.jiawa.lyw.travelogue.application.PublishedTravelogueIds() {
             public java.util.List<Long> after(long after, int limit) {

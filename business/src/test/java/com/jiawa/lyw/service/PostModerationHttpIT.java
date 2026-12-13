@@ -41,6 +41,7 @@ class PostModerationHttpIT {
     @Autowired PostModerationService posts;
     @Autowired PostService community;
     @Autowired ModerationReviewService review;
+    @Autowired com.jiawa.lyw.moderation.application.GovernanceService governance;
     @Autowired PostMediaController media;
     @Autowired PostController controller;
     @Autowired ModerationAdminController admin;
@@ -83,6 +84,12 @@ class PostModerationHttpIT {
         String name = url.substring(url.lastIndexOf('/') + 1);
         assertEquals(200, media.image(name).getStatusCode().value());
         assertReplayVisibility(mvc, first, true);
+        jdbc.update("INSERT INTO member(id,name) VALUES(84,'测试数据-举报者')");
+        var report=UUID.randomUUID();
+        governance.report(84,report,com.jiawa.lyw.moderation.application.ReportSource.Surface.POST,
+                Long.toString(first.getCommandId().getMostSignificantBits() & Long.MAX_VALUE),"测试数据-图片举报");
+        assertEquals(1,governance.evidence(report,7).imageCount());
+        assertEquals("image/png",governance.attachment(report,0).mediaType());
         review.decide(7, UUID.randomUUID(), first.getCommandId(), ModerationReviewService.Action.RESTRICT, "测试限制");
         assertEquals(404, media.image(name).getStatusCode().value());
         assertReplayVisibility(mvc, first, false);
@@ -184,8 +191,12 @@ class PostModerationHttpIT {
     private static Path tempDir() { try { return Files.createTempDirectory("lyw-issue29-media-test-").toAbsolutePath().normalize(); } catch (Exception e) { throw new IllegalStateException(e); } }
 
     @Configuration @EnableTransactionManagement(proxyTargetClass=true) @MapperScan("com.jiawa.lyw.mapper")
-    @Import({ModerationConfiguration.class, PostService.class, PostModerationService.class, PostCategoryService.class, PostMediaController.class, PostController.class, ModerationAdminController.class})
+    @Import({ModerationConfiguration.class, PostService.class, PostModerationService.class, PostCategoryService.class, PostMediaController.class, PostController.class, ModerationAdminController.class,
+            com.jiawa.lyw.moderation.application.GovernanceService.class,
+            com.jiawa.lyw.moderation.infrastructure.GovernanceStore.class,CommunityReportSource.class})
     static class Config {
+        @Bean java.time.Clock clock() { return java.time.Clock.systemUTC(); }
+        @Bean com.jiawa.lyw.travelogue.application.PublishedTravelogueCommand links() { return id -> Optional.empty(); }
         @Bean DataSource dataSource() { return new DriverManagerDataSource(DB.jdbcUrl(), DB.username(), DB.password()); }
         @Bean SqlSessionFactoryBean sqlSessionFactory(DataSource ds) throws Exception { var f=new SqlSessionFactoryBean(); f.setDataSource(ds); f.setMapperLocations(new PathMatchingResourcePatternResolver().getResources("classpath*:mapper/**/*.xml")); var c=new org.apache.ibatis.session.Configuration(); c.setMapUnderscoreToCamelCase(true); f.setConfiguration(c); return f; }
         @Bean DataSourceTransactionManager transactionManager(DataSource ds) { return new DataSourceTransactionManager(ds); }

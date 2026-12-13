@@ -109,6 +109,7 @@
                 >{{ viewerState?.followed ? '已关注' : '关注' }}</button>
               </div>
             </div>
+            <ReportAction v-if="viewerState && !viewerState.selfAuthor" :key="viewerState.viewerId + ':' + postId" :target="{ postId: String(postId) }" />
           </header>
 
           <p v-if="viewerStateUnavailable || interactionMessage" class="post-detail__status" role="status">
@@ -144,6 +145,7 @@
                     <strong>{{ comment.membername }}</strong>
                   </div>
                   <span>{{ comment.commentContent }}</span>
+                  <ReportAction v-if="viewerState && !ownsComment(comment)" :key="viewerState.viewerId + ':' + comment.id + ':' + comment.commentContent" :target="{ commentId: String(comment.id) }" />
                   <div v-if="editingCommentId === String(comment.id)" class="post-detail__comment-edit">
                     <textarea v-model="editCommentDraft" :aria-label="`编辑评论内容 ${comment.id}`" />
                     <button type="button" :aria-label="`保存评论 ${comment.id}`" :disabled="commentPendingId !== null || !editCommentDraft.trim()" @click="handleUpdateComment(comment)">保存</button>
@@ -164,6 +166,7 @@
 </template>
 
 <script setup>
+import ReportAction from '../governance/ReportAction.vue'
 import { inject, ref, watch } from 'vue'
 import { v4 as uuidv4 } from 'uuid'
 import { CloseOutlined, HeartOutlined, LeftOutlined, RightOutlined, StarOutlined } from '@ant-design/icons-vue'

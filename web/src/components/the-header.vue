@@ -37,6 +37,7 @@
           <a-menu class="user-dropdown-menu">
             <template v-if="member.id">
               <a-menu-item @click="goToEdit"><EditOutlined /> 修改资料</a-menu-item>
+              <a-menu-item @click="router.push('/notices')">举报与申诉</a-menu-item>
               <a-menu-divider />
               <a-menu-item @click="logout" :disabled="loggingOut" danger><LogoutOutlined /> 退出登录</a-menu-item>
             </template>
