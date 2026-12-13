@@ -104,6 +104,16 @@ $env:DB_USERNAME = 'root'; $env:DB_PASSWORD = 'change-me'; $env:PLAYWRIGHT_CHANN
 
 运行前先执行 `mvn -pl business -am -DskipTests package`。产物在 `.demo/e2e/`，结束后删除。
 
+## 运行时基线
+
+`scripts/measure_runtime_baseline.py` 复用浏览器旅程的启动方式：只读取示例配置启动后端，生成一批演示数据，然后对关键接口逐个发送并发请求，并通过只在本次回环地址上暴露的 Prometheus 端点记录 JVM 内存、线程和连接池占用。默认每个接口预热 30 次、以并发 8 测量 300 次；发现页依赖可选的 OpenSearch，不在其中。
+
+```powershell
+$env:DB_USERNAME = 'root'; $env:DB_PASSWORD = 'change-me'; python -m scripts.measure_runtime_baseline --db-url 'jdbc:mysql://127.0.0.1:33310/travel_share?characterEncoding=UTF8&serverTimezone=Asia/Shanghai' --redis-port 36381
+```
+
+脚本在终端打印 Markdown 表格，并把完整结果写入 `.demo/baseline/`。要找出慢 SQL，测量前在一次性 MySQL 中执行 `TRUNCATE performance_schema.events_statements_summary_by_digest`，测量后按 `SUM_TIMER_WAIT` 排序查看该表。结果只代表当前机器上的一次性环境；最近一次结果记录在[产品化验收检查](2026-12-12-production-readiness-check.md#本机运行时基线2026-12-13)中。
+
 ## 清理
 
 演示数据只存在于一次性容器中，删除容器即可清理；结束后按标签回查：
