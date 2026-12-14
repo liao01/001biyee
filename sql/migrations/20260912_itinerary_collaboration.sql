@@ -118,6 +118,8 @@ migration: BEGIN
     DECLARE nonempty_count BIGINT DEFAULT 0;
     DECLARE exists_count INT DEFAULT 0;
     DECLARE row_count BIGINT DEFAULT 0;
+    DECLARE quarantine_list TEXT DEFAULT NULL;
+    DECLARE restore_list TEXT DEFAULT NULL;
 
     IF COALESCE(@apply_itinerary_collaboration_migration, 0) <> 1 THEN
         LEAVE migration;
@@ -146,27 +148,45 @@ migration: BEGIN
     END IF;
 
     IF incompatible_count > 0 THEN
+        -- 先把现有表原子改名隔离，再在隔离表上统计行数：检查与删除之间的新写入无法落到这些表上。
+        -- 有数据时改回原名并停止；若中途意外失败，数据保留在 *__drift 表中，可人工改回。
         SET nonempty_count = 0;
+        SELECT GROUP_CONCAT(CONCAT(table_name, ' TO ', table_name, '__drift') ORDER BY table_name),
+               GROUP_CONCAT(CONCAT(table_name, '__drift TO ', table_name) ORDER BY table_name)
+          INTO quarantine_list, restore_list
+          FROM information_schema.tables
+         WHERE table_schema = DATABASE()
+           AND table_name IN ('itinerary_collaboration_member', 'itinerary_member_change', 'itinerary_collaboration_command', 'itinerary_collaboration_notification');
+        IF quarantine_list IS NOT NULL THEN
+            SET @itinerary_collaboration_ddl = CONCAT('RENAME TABLE ', quarantine_list);
+            PREPARE itinerary_collaboration_stmt FROM @itinerary_collaboration_ddl;
+            EXECUTE itinerary_collaboration_stmt;
+            DEALLOCATE PREPARE itinerary_collaboration_stmt;
         SELECT COUNT(*) INTO exists_count FROM information_schema.tables
-        WHERE table_schema = DATABASE() AND table_name = 'itinerary_collaboration_member';
-        IF exists_count = 1 THEN SELECT COUNT(*) INTO row_count FROM itinerary_collaboration_member; SET nonempty_count = nonempty_count + row_count; END IF;
+        WHERE table_schema = DATABASE() AND table_name = 'itinerary_collaboration_member__drift';
+        IF exists_count = 1 THEN SELECT COUNT(*) INTO row_count FROM itinerary_collaboration_member__drift; SET nonempty_count = nonempty_count + row_count; END IF;
         SELECT COUNT(*) INTO exists_count FROM information_schema.tables
-        WHERE table_schema = DATABASE() AND table_name = 'itinerary_member_change';
-        IF exists_count = 1 THEN SELECT COUNT(*) INTO row_count FROM itinerary_member_change; SET nonempty_count = nonempty_count + row_count; END IF;
+        WHERE table_schema = DATABASE() AND table_name = 'itinerary_member_change__drift';
+        IF exists_count = 1 THEN SELECT COUNT(*) INTO row_count FROM itinerary_member_change__drift; SET nonempty_count = nonempty_count + row_count; END IF;
         SELECT COUNT(*) INTO exists_count FROM information_schema.tables
-        WHERE table_schema = DATABASE() AND table_name = 'itinerary_collaboration_command';
-        IF exists_count = 1 THEN SELECT COUNT(*) INTO row_count FROM itinerary_collaboration_command; SET nonempty_count = nonempty_count + row_count; END IF;
+        WHERE table_schema = DATABASE() AND table_name = 'itinerary_collaboration_command__drift';
+        IF exists_count = 1 THEN SELECT COUNT(*) INTO row_count FROM itinerary_collaboration_command__drift; SET nonempty_count = nonempty_count + row_count; END IF;
         SELECT COUNT(*) INTO exists_count FROM information_schema.tables
-        WHERE table_schema = DATABASE() AND table_name = 'itinerary_collaboration_notification';
-        IF exists_count = 1 THEN SELECT COUNT(*) INTO row_count FROM itinerary_collaboration_notification; SET nonempty_count = nonempty_count + row_count; END IF;
+        WHERE table_schema = DATABASE() AND table_name = 'itinerary_collaboration_notification__drift';
+        IF exists_count = 1 THEN SELECT COUNT(*) INTO row_count FROM itinerary_collaboration_notification__drift; SET nonempty_count = nonempty_count + row_count; END IF;
 
-        IF nonempty_count > 0 THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'non-empty itinerary collaboration tables have incompatible columns';
+            IF nonempty_count > 0 THEN
+                SET @itinerary_collaboration_ddl = CONCAT('RENAME TABLE ', restore_list);
+                PREPARE itinerary_collaboration_stmt FROM @itinerary_collaboration_ddl;
+                EXECUTE itinerary_collaboration_stmt;
+                DEALLOCATE PREPARE itinerary_collaboration_stmt;
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'non-empty itinerary collaboration tables have incompatible columns';
+            END IF;
+            DROP TABLE IF EXISTS itinerary_collaboration_notification__drift;
+            DROP TABLE IF EXISTS itinerary_member_change__drift;
+            DROP TABLE IF EXISTS itinerary_collaboration_command__drift;
+            DROP TABLE IF EXISTS itinerary_collaboration_member__drift;
         END IF;
-        DROP TABLE IF EXISTS itinerary_collaboration_notification;
-        DROP TABLE IF EXISTS itinerary_member_change;
-        DROP TABLE IF EXISTS itinerary_collaboration_command;
-        DROP TABLE IF EXISTS itinerary_collaboration_member;
     END IF;
 
     CREATE TABLE IF NOT EXISTS itinerary_collaboration_member (

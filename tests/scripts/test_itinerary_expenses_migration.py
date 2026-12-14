@@ -46,6 +46,10 @@ class ItineraryExpensesMigrationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "non-empty itinerary expense schema has drift"):
                 self.migrate(mysql, schema, apply=True)
             self.assertEqual("22", mysql.scalar(schema, "SELECT id FROM itinerary_expense"))
+            # 拒绝时隔离表已改回原名，不留下 *__drift 表。
+            self.assertEqual("0", mysql.scalar(
+                schema, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() "
+                "AND table_name LIKE 'itinerary\\_expense%\\_\\_drift'"))
             self.assertIn("missing_table_count\t2", self.migrate(mysql, schema, apply=False))
 
     def test_dry_run_detects_a_weakened_check_with_the_same_name(self):

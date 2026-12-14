@@ -160,6 +160,8 @@ CREATE PROCEDURE apply_itinerary_expense_schema()
 migration: BEGIN
     DECLARE changed INT DEFAULT 0;
     DECLARE has_rows BOOLEAN DEFAULT FALSE;
+    DECLARE quarantine_list TEXT DEFAULT NULL;
+    DECLARE restore_list TEXT DEFAULT NULL;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
         GET DIAGNOSTICS CONDITION 1 @itinerary_expense_apply_error = MESSAGE_TEXT;
 
@@ -169,25 +171,42 @@ migration: BEGIN
 
     SELECT COUNT(*) INTO changed FROM itinerary_expense_schema_before WHERE drift;
     IF changed > 0 THEN
-        IF EXISTS (SELECT 1 FROM itinerary_expense_schema_before WHERE table_name = 'itinerary_expense' AND NOT missing) THEN
-            SET has_rows = EXISTS (SELECT 1 FROM itinerary_expense);
+        -- 先把现有表原子改名隔离，再在隔离表上检查是否有数据：检查与删除之间的新写入无法落到这些表上。
+        -- 有数据时改回原名并停止；若中途意外失败，数据保留在 *__drift 表中，可人工改回。
+        SELECT GROUP_CONCAT(CONCAT(table_name, ' TO ', table_name, '__drift') ORDER BY table_name),
+               GROUP_CONCAT(CONCAT(table_name, '__drift TO ', table_name) ORDER BY table_name)
+          INTO quarantine_list, restore_list
+          FROM information_schema.tables
+         WHERE table_schema = DATABASE()
+           AND table_name IN ('itinerary_expense', 'itinerary_expense_share', 'itinerary_expense_command');
+        IF quarantine_list IS NOT NULL THEN
+            SET @itinerary_expense_ddl = CONCAT('RENAME TABLE ', quarantine_list);
+            PREPARE itinerary_expense_stmt FROM @itinerary_expense_ddl;
+            EXECUTE itinerary_expense_stmt;
+            DEALLOCATE PREPARE itinerary_expense_stmt;
+            IF EXISTS (SELECT 1 FROM information_schema.tables
+                       WHERE table_schema = DATABASE() AND table_name = 'itinerary_expense__drift') THEN
+                SET has_rows = EXISTS (SELECT 1 FROM itinerary_expense__drift);
+            END IF;
+            IF NOT has_rows AND EXISTS (SELECT 1 FROM information_schema.tables
+                       WHERE table_schema = DATABASE() AND table_name = 'itinerary_expense_share__drift') THEN
+                SET has_rows = EXISTS (SELECT 1 FROM itinerary_expense_share__drift);
+            END IF;
+            IF NOT has_rows AND EXISTS (SELECT 1 FROM information_schema.tables
+                       WHERE table_schema = DATABASE() AND table_name = 'itinerary_expense_command__drift') THEN
+                SET has_rows = EXISTS (SELECT 1 FROM itinerary_expense_command__drift);
+            END IF;
+            IF has_rows THEN
+                SET @itinerary_expense_ddl = CONCAT('RENAME TABLE ', restore_list);
+                PREPARE itinerary_expense_stmt FROM @itinerary_expense_ddl;
+                EXECUTE itinerary_expense_stmt;
+                DEALLOCATE PREPARE itinerary_expense_stmt;
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'non-empty itinerary expense schema has drift; review before migrating';
+            END IF;
+            DROP TABLE IF EXISTS itinerary_expense_command__drift;
+            DROP TABLE IF EXISTS itinerary_expense_share__drift;
+            DROP TABLE IF EXISTS itinerary_expense__drift;
         END IF;
-        IF NOT has_rows AND EXISTS (
-                SELECT 1 FROM itinerary_expense_schema_before WHERE table_name = 'itinerary_expense_share' AND NOT missing
-        ) THEN
-            SET has_rows = EXISTS (SELECT 1 FROM itinerary_expense_share);
-        END IF;
-        IF NOT has_rows AND EXISTS (
-                SELECT 1 FROM itinerary_expense_schema_before WHERE table_name = 'itinerary_expense_command' AND NOT missing
-        ) THEN
-            SET has_rows = EXISTS (SELECT 1 FROM itinerary_expense_command);
-        END IF;
-        IF has_rows THEN
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'non-empty itinerary expense schema has drift; review before migrating';
-        END IF;
-        DROP TABLE IF EXISTS itinerary_expense_command;
-        DROP TABLE IF EXISTS itinerary_expense_share;
-        DROP TABLE IF EXISTS itinerary_expense;
     END IF;
 
     CREATE TABLE IF NOT EXISTS itinerary_expense (
