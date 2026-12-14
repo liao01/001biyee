@@ -43,3 +43,6 @@ security-scan-report.json
 # Playwright 本地报告与失败现场。
 /web/test-results/
 /web/playwright-report/
+
+# Locally installed agent skills
+.agents/

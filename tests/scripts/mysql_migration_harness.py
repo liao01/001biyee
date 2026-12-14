@@ -154,6 +154,11 @@ def temporary_schema(migration: MigrationSpec):
             yield harness, schema
         finally:
             harness.execute(f"DROP DATABASE IF EXISTS `{schema}`;")
+            # 回查临时库确已删除，避免测试残留数据。
+            if harness.execute(
+                f"SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '{schema}';"
+            ).strip():
+                raise RuntimeError(f"Temporary migration schema still exists: {schema}")
 
 
 def run_sql_script(

@@ -1,8 +1,7 @@
 package com.jiawa.lyw.controller.web;
 
 import com.jiawa.lyw.config.StorageProperties;
-import com.jiawa.lyw.enums.PostStatusEnum;
-import com.jiawa.lyw.mapper.PostMapperCust;
+import com.jiawa.lyw.service.PublicPostImages;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -20,8 +19,8 @@ import java.util.Locale;
 @RestController
 public class PostMediaController {
     private final StorageProperties storage;
-    private final PostMapperCust posts;
-    public PostMediaController(StorageProperties storage, PostMapperCust posts) { this.storage = storage; this.posts = posts; }
+    private final PublicPostImages images;
+    public PostMediaController(StorageProperties storage, PublicPostImages images) { this.storage = storage; this.images = images; }
 
     @GetMapping("/uploads/{name:.+}")
     public ResponseEntity<Resource> image(@PathVariable String name) {
@@ -35,7 +34,7 @@ public class PostMediaController {
             case "webp" -> MediaType.parseMediaType("image/webp");
             default -> throw new IllegalStateException("图片格式无效");
         };
-        if (posts.countPublicImage("/uploads/" + name, PostStatusEnum.OPEN.getCode()) < 1)
+        if (!images.isPublic("/uploads/" + name))
             return ResponseEntity.notFound().build();
         Path root = storage.postsDir();
         Path file = root.resolve(name).normalize();
