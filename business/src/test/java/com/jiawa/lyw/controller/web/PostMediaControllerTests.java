@@ -2,6 +2,7 @@ package com.jiawa.lyw.controller.web;
 
 import com.jiawa.lyw.config.StorageProperties;
 import com.jiawa.lyw.mapper.PostMapperCust;
+import com.jiawa.lyw.service.PublicPostImages;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -24,7 +25,7 @@ class PostMediaControllerTests {
         var storage = new StorageProperties(); storage.setUploadDir(root);
         var mapper = mock(PostMapperCust.class);
         when(mapper.countPublicImage("/uploads/legacy.png", "1")).thenReturn(1L, 0L);
-        var mvc = MockMvcBuilders.standaloneSetup(new PostMediaController(storage, mapper)).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new PostMediaController(storage, new PublicPostImages(mapper))).build();
         mvc.perform(get("/uploads/legacy.png")).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
         mvc.perform(get("/uploads/legacy.png")).andExpect(status().isNotFound());
         mvc.perform(get("/uploads/missing.png")).andExpect(status().isNotFound());
@@ -41,6 +42,7 @@ class PostMediaControllerTests {
             org.springframework.context.annotation.AnnotationConfigUtils.registerAnnotationConfigProcessors(context);
             context.registerBean(StorageProperties.class, () -> storage);
             context.registerBean(PostMapperCust.class, () -> mapper);
+            context.registerBean(PublicPostImages.class);
             context.registerBean(MvcConfig.class);
             context.registerBean(com.jiawa.lyw.config.WebMvcConfig.class);
             context.registerBean(PostMediaController.class);

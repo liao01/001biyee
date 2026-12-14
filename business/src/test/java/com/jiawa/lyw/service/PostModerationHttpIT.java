@@ -198,7 +198,7 @@ class PostModerationHttpIT {
     private static Path tempDir() { try { return Files.createTempDirectory("lyw-issue29-media-test-").toAbsolutePath().normalize(); } catch (Exception e) { throw new IllegalStateException(e); } }
 
     @Configuration @EnableTransactionManagement(proxyTargetClass=true) @MapperScan("com.jiawa.lyw.mapper")
-    @Import({ModerationConfiguration.class, PostService.class, PostModerationService.class, PostCategoryService.class, PostMediaController.class, PostController.class, ModerationAdminController.class,
+    @Import({ModerationConfiguration.class, PostService.class, PostModerationService.class, PostCategoryService.class, PostMediaController.class, PublicPostImages.class, PostController.class, ModerationAdminController.class,
             com.jiawa.lyw.moderation.application.GovernanceService.class,
             com.jiawa.lyw.moderation.infrastructure.GovernanceStore.class,CommunityReportSource.class})
     static class Config {
