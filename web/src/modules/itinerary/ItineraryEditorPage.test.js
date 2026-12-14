@@ -81,8 +81,7 @@ describe('行程编辑器页面', () => {
       await button('AI 游记').trigger('click')
       await button('AI 游记').trigger('click')
       await button('生成草稿').trigger('click')
-      await flushPromises()
-      expect(generate).toHaveBeenCalledTimes(2)
+      await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(2))
       expect(generate.mock.calls[1][1]).toEqual(generate.mock.calls[0][1])
     } finally {
       wrapper.unmount()
