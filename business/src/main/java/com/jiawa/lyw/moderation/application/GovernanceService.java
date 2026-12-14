@@ -268,9 +268,13 @@ public class GovernanceService {
                 "系统",assessment.reason(),request.caseId()));
         // Stable ordering also preserves causality when several writes share a millisecond.
         Map<UUID, Event> appeals = new LinkedHashMap<>();
+        // 管理员不需要举报人身份：按首次举报顺序编号，同一会员再次举报沿用同一编号。
+        Map<Long, Integer> reporters = new HashMap<>();
         for (var item : store.requests(request.caseId())) {
             if (item.appealed() == null)
-                timeline.add(new Event(item.at(), "举报", "会员 " + item.reporter(), item.reason(), item.id()));
+                timeline.add(new Event(item.at(), "举报",
+                        "举报人 " + reporters.computeIfAbsent(item.reporter(), ignored -> reporters.size() + 1),
+                        item.reason(), item.id()));
             else
                 appeals.put(item.appealed(), new Event(item.at(), "申诉", "会员 " + entry.candidate().authorId(),
                         item.reason(), item.id()));

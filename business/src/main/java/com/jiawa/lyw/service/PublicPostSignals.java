@@ -1,5 +1,6 @@
 package com.jiawa.lyw.service;
 
+import com.jiawa.lyw.recommendation.application.CommunityPostSignals;
 import com.jiawa.lyw.enums.UserActionTypeEnum;
 import com.jiawa.lyw.enums.PostStatusEnum;
 import java.sql.Timestamp;
@@ -14,34 +15,36 @@ import org.springframework.stereotype.Service;
 
 /** Community-owned, thresholded aggregates. Individual identities never leave this boundary. */
 @Service
-public final class PublicPostSignals {
+public final class PublicPostSignals implements CommunityPostSignals {
     private final JdbcTemplate jdbc;
     public PublicPostSignals(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    public record Category(String code, Instant at) { }
-
-    public List<Category> viewed(long memberId, Instant after, Instant through) {
+    @Override
+    public List<CategoryActivity> viewed(long memberId, Instant after, Instant through) {
         return jdbc.query("""
                 SELECT p.category_code, MAX(v.view_time) AS last_action
                 FROM post_view v JOIN post p ON p.id = v.post_id
                 WHERE v.user_id = ? AND p.status = ? AND p.category_code IS NOT NULL
                   AND v.view_time > ? AND v.view_time <= ?
                 GROUP BY p.category_code ORDER BY last_action DESC, p.category_code LIMIT 100
-                """, (row, i) -> new Category(row.getString(1), row.getTimestamp(2).toInstant()),
+                """, (row, i) -> new CategoryActivity(row.getString(1), row.getTimestamp(2).toInstant()),
                 memberId, PostStatusEnum.OPEN.getCode(), Timestamp.from(after), Timestamp.from(through));
     }
 
-    public List<Category> interacted(long memberId, UserActionTypeEnum action, Instant after, Instant through) {
+    @Override
+    public List<CategoryActivity> interacted(long memberId, Interaction interaction, Instant after, Instant through) {
+        var action = interaction == Interaction.LIKE ? UserActionTypeEnum.LIKE : UserActionTypeEnum.FAVORITE;
         return jdbc.query("""
                 SELECT p.category_code, MAX(a.create_time) AS last_action
                 FROM user_action a JOIN post p ON p.id = a.post_id
                 WHERE a.user_id = ? AND a.action_type = ? AND p.status = ? AND p.category_code IS NOT NULL
                   AND a.create_time > ? AND a.create_time <= ?
                 GROUP BY p.category_code ORDER BY last_action DESC, p.category_code LIMIT 100
-                """, (row, i) -> new Category(row.getString(1), row.getTimestamp(2).toInstant()),
+                """, (row, i) -> new CategoryActivity(row.getString(1), row.getTimestamp(2).toInstant()),
                 memberId, action.getCode(), PostStatusEnum.OPEN.getCode(), Timestamp.from(after), Timestamp.from(through));
     }
 
+    @Override
     public Map<Long, Integer> popularity(List<Long> publicPostIds) {
         if (publicPostIds.isEmpty()) return Map.of();
         if (publicPostIds.size() > 100 || publicPostIds.stream().anyMatch(id -> id == null || id <= 0))

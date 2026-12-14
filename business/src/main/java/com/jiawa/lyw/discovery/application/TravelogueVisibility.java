@@ -2,7 +2,6 @@ package com.jiawa.lyw.discovery.application;
 
 import com.jiawa.lyw.discovery.domain.PublicSearchDocument;
 import com.jiawa.lyw.discovery.domain.DiscoveryKind;
-import com.jiawa.lyw.service.PublicPostLookup;
 import com.jiawa.lyw.travelogue.application.PublishedTravelogueIds;
 
 import java.util.ArrayList;
@@ -12,9 +11,9 @@ import java.util.stream.Collectors;
 /** Rehydrates only still-linked and currently public travelogues. */
 public final class TravelogueVisibility {
     private final PublishedTravelogueIds links;
-    private final PublicPostLookup posts;
+    private final PublicPostTexts posts;
 
-    public TravelogueVisibility(PublishedTravelogueIds links, PublicPostLookup posts) {
+    public TravelogueVisibility(PublishedTravelogueIds links, PublicPostTexts posts) {
         this.links = links;
         this.posts = posts;
     }
@@ -31,7 +30,7 @@ public final class TravelogueVisibility {
         }
         var stillLinked = links.linked(ids).stream().collect(Collectors.toSet());
         var current = posts.find(ids).stream().filter(post -> stillLinked.contains(post.id()))
-                .collect(Collectors.toMap(PublicPostLookup.PublicPost::id, post -> post));
+                .collect(Collectors.toMap(PublicPostTexts.PublicPostText::id, post -> post));
         return ids.stream().filter(current::containsKey).map(id -> {
             var post = current.get(id);
             return new PublicSearchDocument(DiscoveryKind.TRAVELOGUE.code(), Long.toString(id), post.title(), List.of());

@@ -6,9 +6,8 @@ import com.jiawa.lyw.discovery.domain.DiscoveryKind;
 import com.jiawa.lyw.recommendation.application.RecommendationSource;
 import com.jiawa.lyw.recommendation.domain.ColdStartRanker.Candidate;
 import com.jiawa.lyw.recommendation.domain.TravelPreferences.Pace;
-import com.jiawa.lyw.service.PublicPostLookup;
-import com.jiawa.lyw.service.PublicRecommendationPostLookup;
-import com.jiawa.lyw.service.PublicPostSignals;
+import com.jiawa.lyw.recommendation.application.RecommendablePosts;
+import com.jiawa.lyw.recommendation.application.CommunityPostSignals;
 import com.jiawa.lyw.travelogue.application.PublishedTravelogueIds;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -26,10 +25,10 @@ import org.springframework.stereotype.Component;
 public final class PublicRecommendationSource implements RecommendationSource {
     private final ItineraryPublicationApplicationService publications;
     private final PublishedTravelogueIds links;
-    private final PublicRecommendationPostLookup posts;
-    private final PublicPostSignals signals;
+    private final RecommendablePosts posts;
+    private final CommunityPostSignals signals;
     public PublicRecommendationSource(ItineraryPublicationApplicationService publications, PublishedTravelogueIds links,
-                                      PublicRecommendationPostLookup posts, PublicPostSignals signals) {
+                                      RecommendablePosts posts, CommunityPostSignals signals) {
         this.publications=publications; this.links=links; this.posts=posts; this.signals=signals;
     }
 
@@ -50,7 +49,7 @@ public final class PublicRecommendationSource implements RecommendationSource {
             var ids = links.after(afterPost, 100);
             if (ids.isEmpty()) break;
             var current = posts.find(ids);
-            var popularity = popularity(current.stream().map(PublicPostLookup.PublicPost::id).toList());
+            var popularity = popularity(current.stream().map(RecommendablePosts.RecommendablePost::id).toList());
             current.forEach(post -> sink.accept(travelogue(post, popularity.get(post.id()))));
             afterPost = ids.get(ids.size()-1);
         }
@@ -71,7 +70,7 @@ public final class PublicRecommendationSource implements RecommendationSource {
                 .map(c -> Long.parseLong(c.id())).toList();
         Set<Long> linked = Set.copyOf(links.linked(postIds));
         var currentPosts = posts.find(postIds).stream().filter(post -> linked.contains(post.id()))
-                .collect(Collectors.toMap(PublicPostLookup.PublicPost::id, post -> post));
+                .collect(Collectors.toMap(RecommendablePosts.RecommendablePost::id, post -> post));
         var popularity = popularity(List.copyOf(currentPosts.keySet()));
         for (var candidate : candidates) {
             if (candidate.type().equals(DiscoveryKind.TRAVELOGUE.code())) {
@@ -126,7 +125,7 @@ public final class PublicRecommendationSource implements RecommendationSource {
                 Set.of(view.plan().title()), quality * 100 / 3, null, view.plan().title(), null);
     }
 
-    private static Candidate travelogue(PublicPostLookup.PublicPost post, Integer popularity) {
+    private static Candidate travelogue(RecommendablePosts.RecommendablePost post, Integer popularity) {
         var text = new LinkedHashSet<String>(); add(text, post.title()); add(text, post.category());
         if (post.content()!=null) add(text, post.content().substring(0, Math.min(2000, post.content().length())));
         int quality = ((post.title()!=null && !post.title().isBlank()) ? 1 : 0)

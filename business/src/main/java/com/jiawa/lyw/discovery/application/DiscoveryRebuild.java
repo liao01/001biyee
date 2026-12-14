@@ -3,7 +3,6 @@ package com.jiawa.lyw.discovery.application;
 import com.jiawa.lyw.discovery.domain.DiscoveryKind;
 import com.jiawa.lyw.discovery.domain.PublicSearchDocument;
 import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService;
-import com.jiawa.lyw.service.PublicPostLookup;
 import com.jiawa.lyw.travelogue.application.PublishedTravelogueIds;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,18 +19,18 @@ public final class DiscoveryRebuild {
     private static final int PAGE_SIZE = 100;
     private final ItineraryPublicationApplicationService publications;
     private final PublishedTravelogueIds travelogues;
-    private final PublicPostLookup posts;
+    private final PublicPostTexts posts;
     private final BatchRebuilder rebuild;
     private final Consumer<UUID> removeItinerary;
     private final java.util.function.LongConsumer removePost;
 
     public DiscoveryRebuild(ItineraryPublicationApplicationService publications, PublishedTravelogueIds travelogues,
-                            PublicPostLookup posts, Consumer<List<PublicSearchDocument>> write) {
+                            PublicPostTexts posts, Consumer<List<PublicSearchDocument>> write) {
         this(publications, travelogues, posts, write, id -> {}, id -> {});
     }
 
     public DiscoveryRebuild(ItineraryPublicationApplicationService publications, PublishedTravelogueIds travelogues,
-                            PublicPostLookup posts, Consumer<List<PublicSearchDocument>> write,
+                            PublicPostTexts posts, Consumer<List<PublicSearchDocument>> write,
                             Consumer<UUID> removeItinerary, java.util.function.LongConsumer removePost) {
         this(publications, travelogues, posts, source -> {
             var all = new ArrayList<PublicSearchDocument>();
@@ -41,14 +40,14 @@ public final class DiscoveryRebuild {
     }
 
     private DiscoveryRebuild(ItineraryPublicationApplicationService publications, PublishedTravelogueIds travelogues,
-                             PublicPostLookup posts, BatchRebuilder rebuild,
+                             PublicPostTexts posts, BatchRebuilder rebuild,
                              Consumer<UUID> removeItinerary, java.util.function.LongConsumer removePost, boolean ignored) {
         this.publications = publications; this.travelogues = travelogues; this.posts = posts;
         this.rebuild = rebuild; this.removeItinerary = removeItinerary; this.removePost = removePost;
     }
 
     public static DiscoveryRebuild batching(ItineraryPublicationApplicationService publications, PublishedTravelogueIds travelogues,
-                                             PublicPostLookup posts, BatchRebuilder rebuild,
+                                             PublicPostTexts posts, BatchRebuilder rebuild,
                                              Consumer<UUID> removeItinerary, java.util.function.LongConsumer removePost) {
         return new DiscoveryRebuild(publications, travelogues, posts, rebuild, removeItinerary, removePost, true);
     }

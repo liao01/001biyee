@@ -13,7 +13,7 @@ import com.jiawa.lyw.exception.BusinessExceptionEnum;
 import com.jiawa.lyw.mapper.LocationImageMapper;
 import com.jiawa.lyw.mapper.LocationRecordMapper;
 import com.jiawa.lyw.mapper.LocationRecordMapperCust;
-import com.jiawa.lyw.location.infrastructure.amap.AmapCommunityGeocodingGateway;
+import com.jiawa.lyw.location.application.AddressGeocoding;
 import com.jiawa.lyw.req.AddressReq;
 import com.jiawa.lyw.req.LocationDelReq;
 import com.jiawa.lyw.req.PageReq;
@@ -35,7 +35,7 @@ import java.util.*;
 public class MapService {
 
     @Autowired
-    private AmapCommunityGeocodingGateway amapGeocoding;
+    private AddressGeocoding geocoding;
 
     @Autowired
     private LocationRecordMapper locationRecordMapper;
@@ -64,10 +64,8 @@ public class MapService {
             throw new BusinessException(BusinessExceptionEnum.LOcCATION_HAVE_ERROR);
         }
 
-        AmapCommunityGeocodingGateway.GeocodedAddress location = amapGeocoding.geocode(req.getFormattedAddress());
-        if (location == null) {
-            throw new BusinessException(BusinessExceptionEnum.Map_NOT_ERROR);
-        }
+        AddressGeocoding.GeocodedAddress location = geocoding.geocode(req.getFormattedAddress())
+                .orElseThrow(() -> new BusinessException(BusinessExceptionEnum.Map_NOT_ERROR));
 
         Long locationId = IdUtil.getSnowflakeNextId();
 
@@ -88,7 +86,7 @@ public class MapService {
     /**
      * 封装高德返回数据到实体对象
      */
-    private LocationRecord buildLocationRecord(AmapCommunityGeocodingGateway.GeocodedAddress location) {
+    private LocationRecord buildLocationRecord(AddressGeocoding.GeocodedAddress location) {
         LocationRecord record = new LocationRecord();
         record.setFormattedAddress(location.formattedAddress());
         record.setLongitude(location.longitude());

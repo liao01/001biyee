@@ -6,7 +6,7 @@ import com.jiawa.lyw.discovery.application.DiscoverySearch;
 import com.jiawa.lyw.discovery.application.DiscoveryVisibility;
 import com.jiawa.lyw.discovery.application.TravelogueVisibility;
 import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService;
-import com.jiawa.lyw.service.PublicPostLookup;
+import com.jiawa.lyw.discovery.application.PublicPostTexts;
 import com.jiawa.lyw.travelogue.application.PublishedTravelogueIds;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -31,13 +31,13 @@ public class DiscoveryConfiguration {
 
     @Bean
     DiscoverySearch discoverySearch(OpenSearchIndex index, ItineraryPublicationApplicationService publications,
-                                     PublishedTravelogueIds travelogues, PublicPostLookup posts, ObjectMapper json) {
+                                     PublishedTravelogueIds travelogues, PublicPostTexts posts, ObjectMapper json) {
         return new DiscoverySearch(index, new DiscoveryVisibility(publications), new TravelogueVisibility(travelogues, posts), json);
     }
 
     @Bean
     DiscoveryRebuild discoveryRebuild(OpenSearchIndex index, ItineraryPublicationApplicationService publications,
-                                      PublishedTravelogueIds travelogues, PublicPostLookup posts) {
+                                      PublishedTravelogueIds travelogues, PublicPostTexts posts) {
         return DiscoveryRebuild.batching(publications, travelogues, posts, index::rebuildBatches, index::removeItinerary, index::removePost);
     }
 

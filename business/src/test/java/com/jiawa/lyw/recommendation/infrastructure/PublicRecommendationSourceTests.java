@@ -6,8 +6,8 @@ import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationServic
 import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService.PublicPlan;
 import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationService.PublicView;
 import com.jiawa.lyw.recommendation.domain.ColdStartRanker.Candidate;
-import com.jiawa.lyw.service.PublicRecommendationPostLookup;
-import com.jiawa.lyw.service.PublicPostSignals;
+import com.jiawa.lyw.recommendation.application.RecommendablePosts;
+import com.jiawa.lyw.recommendation.application.CommunityPostSignals;
 import com.jiawa.lyw.travelogue.application.PublishedTravelogueIds;
 import org.junit.jupiter.api.Test;
 import java.time.Instant;
@@ -24,10 +24,10 @@ class PublicRecommendationSourceTests {
     void anUnavailableInteractionStoreDoesNotHidePublicCandidatesOrOtherSignals() {
         var publications = mock(ItineraryPublicationApplicationService.class);
         var links = mock(PublishedTravelogueIds.class);
-        var posts = mock(PublicRecommendationPostLookup.class);
-        var signals = mock(PublicPostSignals.class);
+        var posts = mock(RecommendablePosts.class);
+        var signals = mock(CommunityPostSignals.class);
         var now = Instant.parse("2026-12-12T00:00:00Z");
-        when(signals.viewed(eq(28L), any(), eq(now))).thenReturn(List.of(new PublicPostSignals.Category("FOOD", now)));
+        when(signals.viewed(eq(28L), any(), eq(now))).thenReturn(List.of(new CommunityPostSignals.CategoryActivity("FOOD", now)));
         var unavailable = new org.springframework.dao.DataAccessResourceFailureException("测试数据");
         when(signals.interacted(anyLong(), any(), any(), any())).thenThrow(unavailable);
         when(signals.popularity(anyList())).thenThrow(unavailable);
@@ -37,7 +37,7 @@ class PublicRecommendationSourceTests {
         assertEquals("FOOD", history.get(0).term());
         when(links.after(0, 100)).thenReturn(List.of(27L));
         when(links.linked(List.of(27L))).thenReturn(List.of(27L));
-        when(posts.find(List.of(27L))).thenReturn(List.of(new com.jiawa.lyw.service.PublicPostLookup.PublicPost(27, "旅行", "正文", "FOOD")));
+        when(posts.find(List.of(27L))).thenReturn(List.of(new RecommendablePosts.RecommendablePost(27, "旅行", "正文", "FOOD")));
         var source = new PublicRecommendationSource(publications, links, posts, signals);
         var candidates = new java.util.ArrayList<Candidate>();
         source.forEach(candidates::add);
@@ -50,8 +50,8 @@ class PublicRecommendationSourceTests {
     void currentRechecksUniquePublicationsInOneBatchAndDropsWithdrawnItems() {
         var publications = mock(ItineraryPublicationApplicationService.class);
         var links = mock(PublishedTravelogueIds.class);
-        var posts = mock(PublicRecommendationPostLookup.class);
-        var signals = mock(PublicPostSignals.class);
+        var posts = mock(RecommendablePosts.class);
+        var signals = mock(CommunityPostSignals.class);
         var first = UUID.fromString("00000000-0000-0000-0000-000000000001");
         var withdrawn = UUID.fromString("00000000-0000-0000-0000-000000000002");
         var plan = new PublicPlan("测试数据-杭州", LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-02"),

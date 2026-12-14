@@ -3,6 +3,7 @@ package com.jiawa.lyw.location.infrastructure.amap;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jiawa.lyw.config.AmapWebServiceProperties;
+import com.jiawa.lyw.location.application.AddressGeocoding;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -12,10 +13,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
+import java.util.Optional;
 
 /** 旧社区地点的高德地理编码适配器；供应商 JSON 不离开地点基础设施包。 */
 @Component
-public final class AmapCommunityGeocodingGateway {
+public final class AmapCommunityGeocodingGateway implements AddressGeocoding {
     private final ObjectProvider<AmapWebServiceProperties> propertiesProvider;
     private final ObjectMapper objectMapper;
 
@@ -27,7 +29,12 @@ public final class AmapCommunityGeocodingGateway {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper").copy();
     }
 
-    public GeocodedAddress geocode(String address) {
+    @Override
+    public Optional<GeocodedAddress> geocode(String address) {
+        return Optional.ofNullable(lookup(address));
+    }
+
+    private GeocodedAddress lookup(String address) {
         String normalized = address == null ? null : address.strip();
         if (normalized == null || normalized.isEmpty()) {
             return null;
@@ -78,12 +85,6 @@ public final class AmapCommunityGeocodingGateway {
         } catch (RuntimeException | IOException exception) {
             return null;
         }
-    }
-
-    public record GeocodedAddress(
-            double longitude, double latitude, String formattedAddress,
-            String province, String city, String district
-    ) {
     }
 
     private static byte[] readBounded(InputStream input, int maximum) throws IOException {

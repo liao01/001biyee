@@ -98,7 +98,8 @@ class GovernanceHttpIT {
         mvc.perform(get(queue + "/" + report)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.content").value("测试数据-原始内容"))
                 .andExpect(jsonPath("$.content.risk").value("风险未知"))
-                .andExpect(jsonPath("$.content.timeline[1].reason").value("测试数据-举报详情"));
+                .andExpect(jsonPath("$.content.timeline[1].reason").value("测试数据-举报详情"))
+                .andExpect(jsonPath("$.content.timeline[1].actor").value("举报人 1"));
         var decision = UUID.randomUUID();
         var restrict = Map.of("commandId",decision,"outcome","RESTRICT","reason","测试数据-限制");
         send(queue+"/"+report+"/resolution",restrict,204);
@@ -152,7 +153,10 @@ class GovernanceHttpIT {
         send(queue+"/"+postReport+"/resolution",deleteBody,204);
         send(queue+"/"+postReport+"/resolution",deleteBody,204);
         assertEquals("2", jdbc.queryForObject("SELECT status FROM post WHERE id=300", String.class));
-        mvc.perform(get(queue+"/"+siblingReport)).andExpect(jsonPath("$.content.options").isEmpty());
+        mvc.perform(get(queue+"/"+siblingReport)).andExpect(jsonPath("$.content.options").isEmpty())
+                .andExpect(jsonPath("$.content.timeline[?(@.actor=='举报人 1')]").isNotEmpty())
+                .andExpect(jsonPath("$.content.timeline[?(@.actor=='举报人 2')]").isNotEmpty())
+                .andExpect(jsonPath("$.content.timeline[?(@.actor=~/.*(31|32).*/)]").isEmpty());
         send(queue+"/"+siblingReport+"/resolution",Map.of("commandId",UUID.randomUUID(),"outcome","DISMISS","reason","已结案"),409);
         member(31);
         mvc.perform(get(inbox)).andExpect(jsonPath("$.content[0].outcome").value("删除"));

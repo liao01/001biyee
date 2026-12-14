@@ -1,5 +1,6 @@
 package com.jiawa.lyw.service;
 
+import com.jiawa.lyw.discovery.application.PublicPostTexts;
 import com.jiawa.lyw.domain.PostExample;
 import com.jiawa.lyw.enums.PostStatusEnum;
 import com.jiawa.lyw.mapper.PostMapper;
@@ -12,9 +13,8 @@ import java.util.Set;
 
 /** The community module alone decides whether a post is currently public. */
 @Service
-public class PublicPostLookup implements TraveloguePostVisibility {
+public class PublicPostLookup implements TraveloguePostVisibility, PublicPostTexts {
     private static final int BATCH_SIZE = 100;
-    public record PublicPost(long id, String title, String content, String category) { }
 
     private final PostMapper mapper;
 
@@ -22,11 +22,12 @@ public class PublicPostLookup implements TraveloguePostVisibility {
         this.mapper = mapper;
     }
 
-    public List<PublicPost> find(List<Long> ids) {
+    @Override
+    public List<PublicPostText> find(List<Long> ids) {
         if (ids.isEmpty()) return List.of();
         if (ids.size() > BATCH_SIZE) throw new IllegalArgumentException("Too many post IDs");
         return mapper.selectByExampleWithBLOBs(publicQuery(ids)).stream()
-                .map(post -> new PublicPost(post.getId(), post.getTitle(), post.getContent(), post.getCategoryCode()))
+                .map(post -> new PublicPostText(post.getId(), post.getTitle(), post.getContent()))
                 .toList();
     }
 
