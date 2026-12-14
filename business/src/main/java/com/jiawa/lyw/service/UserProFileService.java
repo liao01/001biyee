@@ -1,6 +1,5 @@
 package com.jiawa.lyw.service;
 
-import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
 import com.jiawa.lyw.context.LoginMemberContext;
 import com.jiawa.lyw.config.StorageProperties;
@@ -22,9 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
-import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 @Service
@@ -58,12 +54,13 @@ public class UserProFileService {
         UserProfile userProfile = new UserProfile();
         userProfile.setUserId(userId);
 
-        // 头像处理
-        if (req.getAvatar() != null && req.getAvatar().startsWith("data:image")) {
-            String avatarUrl = uploadUserAvatar(userId, req.getAvatar());
-            userProfile.setAvatar(avatarUrl);
-        } else {
-            userProfile.setAvatar(req.getAvatar()); // URL 或 null
+        String avatar = req.getAvatar();
+        if (avatar != null && !avatar.isBlank()) {
+            if (avatar.startsWith("data:image")) {
+                userProfile.setAvatar(uploadUserAvatar(avatar));
+            } else if (existingProfiles.stream().noneMatch(profile -> avatar.equals(profile.getAvatar()))) {
+                throw new BusinessException(BusinessExceptionEnum.IMAGE_NOT_ERROR);
+            }
         }
 
         // 性别处理（带安全校验）
@@ -98,44 +95,16 @@ public class UserProFileService {
     /**
      * 上传用户头像
      */
-    public String uploadUserAvatar(Long userId, String avatarData) {
-        log.info("上传用户头像开始: userId={}", userId);
-
-        if (avatarData == null || avatarData.isEmpty()) {
-            throw new BusinessException(BusinessExceptionEnum.IMAGE_NOT_ERROR);
-        }
-
-        String newFileName = userId + "_" + java.util.UUID.randomUUID().toString().replace("-", "");
-
+    public String uploadUserAvatar(String avatarData) {
         try {
-            Path uploadDir = storageProperties.avatarsDir();
-            Files.createDirectories(uploadDir);
-            if (avatarData.startsWith("data:image")) {
-                // Base64 图片
-                String[] parts = avatarData.split(",");
-                byte[] data = java.util.Base64.getDecoder().decode(parts[1]);
-
-                String suffix = ".png";
-                if (parts[0].contains("jpeg")) suffix = ".jpg";
-                else if (parts[0].contains("gif")) suffix = ".gif";
-
-                newFileName += suffix;
-                FileUtil.writeBytes(data, uploadDir.resolve(newFileName).toFile());
-            } else {
-                // URL 下载
-                String suffix = avatarData.contains(".") ? avatarData.substring(avatarData.lastIndexOf(".")) : "";
-                newFileName += suffix;
-                FileUtil.writeFromStream(new URL(avatarData).openStream(), uploadDir.resolve(newFileName).toFile());
-            }
-
-            log.info("用户头像上传成功: {}", newFileName);
-            return "/uploads/avatar/" + newFileName;
-
-        } catch (IOException e) {
-            log.error("头像处理失败: {}", avatarData, e);
+            var image = PostImageInput.decode(avatarData);
+            return "/uploads/avatar/" + ImageFiles.write(storageProperties.avatarsDir(), image);
+        } catch (IOException | IllegalArgumentException error) {
+            log.warn("头像保存失败，类型 {}", error.getClass().getSimpleName());
             throw new BusinessException(BusinessExceptionEnum.IMAGE_NOT_ERROR);
         }
     }
+
     /**
      * 根据当前用户查找头像
      * @return

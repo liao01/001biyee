@@ -30,7 +30,7 @@
             </div>
             <span>{{ fileList.length }}/8</span>
           </div>
-          <a-upload v-model:file-list="fileList" :custom-request="handleUpload" list-type="picture-card" accept="image/png,image/jpeg,image/gif,image/webp" :max-count="8" @preview="handlePreview">
+          <a-upload v-model:file-list="fileList" :custom-request="handleUpload" list-type="picture-card" :accept="imageTypes.join(',')" :max-count="8" @preview="handlePreview">
             <div v-if="fileList.length < 8">
               <PlusOutlined />
               <div class="publish-page__upload-copy">添加图片</div>
@@ -76,6 +76,7 @@
 </template>
 
 <script setup>
+import { imageTypes, readImage } from './imageUpload.js'
 import { onMounted, ref } from 'vue'
 import { PlusOutlined, SafetyCertificateOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
@@ -106,20 +107,13 @@ const categoryDescriptions = {
 }
 const categoryDescription = code => categoryDescriptions[code] || '旅行内容分类'
 
-const getBase64 = file => new Promise((resolve, reject) => {
-  const reader = new FileReader()
-  reader.readAsDataURL(file)
-  reader.onload = () => resolve(reader.result)
-  reader.onerror = reject
-})
-
 const handleCancel = () => {
   previewVisible.value = false
   previewTitle.value = ''
 }
 
 const handlePreview = async file => {
-  if (!file.url && !file.preview) file.preview = await getBase64(file.originFileObj)
+  if (!file.url && !file.preview) file.preview = await readImage(file.originFileObj)
   previewImage.value = file.url || file.preview
   previewVisible.value = true
   previewTitle.value = file.name || ''
@@ -127,10 +121,7 @@ const handlePreview = async file => {
 
 const handleUpload = async ({ file, onSuccess, onError }) => {
   try {
-    if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
-      throw new Error('仅支持不超过 2 MiB 的 PNG、JPEG、GIF 或 WebP 图片')
-    }
-    file.url = await getBase64(file)
+    file.url = await readImage(file)
     onSuccess()
   } catch (error) {
     message.warning(error.message || '图片上传失败')
@@ -139,7 +130,7 @@ const handleUpload = async ({ file, onSuccess, onError }) => {
 }
 
 const imagePayload = async () => Promise.all(fileList.value.map(async (file, index) => ({
-  imageUrl: file.url || await getBase64(file.originFileObj),
+  imageUrl: file.url || await readImage(file.originFileObj),
   seq: index + 1,
   description: file.description || '',
 })))

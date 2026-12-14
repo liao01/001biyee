@@ -28,7 +28,7 @@
             list-type="picture-card"
             :show-upload-list="false"
             :before-upload="beforeUpload"
-            @change="handleAvatarChange"
+            :accept="imageTypes.join(',')"
         >
           <img
               v-if="form.avatar"
@@ -95,6 +95,7 @@
 </template>
 
 <script setup>
+import { imageTypes, readImage } from './imageUpload.js'
 import { reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { PlusOutlined } from '@ant-design/icons-vue'
@@ -117,29 +118,17 @@ const rules = {
   birthday: [{ required: true, message: '生日不能为空' }]
 }
 
-// 上传前校验
-const beforeUpload = (file) => {
-  const isImage = file.type.startsWith('image/')
-  if (!isImage) {
-    message.error('只能上传图片！')
-    return false
+// 只在保存资料时提交头像
+let selection = 0
+const beforeUpload = async file => {
+  const current = ++selection
+  try {
+    const avatar = await readImage(file)
+    if (selection === current) form.avatar = avatar
+  } catch (error) {
+    if (selection === current) message.error(error.message)
   }
-  const isLt2M = file.size / 1024 / 1024 < 2
-  if (!isLt2M) {
-    message.error('图片不能超过2MB！')
-    return false
-  }
-  return true
-}
-
-// Base64 上传处理
-const handleAvatarChange = (info) => {
-  const file = info.file.originFileObj
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    form.avatar = e.target.result  // Base64 字符串
-  }
-  reader.readAsDataURL(file)
+  return false
 }
 
 // 提交表单
@@ -173,6 +162,7 @@ const onSubmit = async () => {
 
 // 重置表单
 const onReset = () => {
+  selection++
   Object.assign(form, {
     avatar: '',
     gender: 0,

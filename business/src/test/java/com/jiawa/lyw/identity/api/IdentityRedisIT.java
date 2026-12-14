@@ -152,8 +152,9 @@ class IdentityRedisIT {
     }
 
     private void assertDau(HttpClient client, URI base, long expected) throws Exception {
+        var token = com.jiawa.lyw.Util.JwtUtil.createLoginToken(java.util.Map.of("id", 7L, "LoginName", "测试管理员"));
         var result = client.send(HttpRequest.newBuilder(base.resolve("admin/report/dau")).timeout(Duration.ofSeconds(5))
-                .GET().build(), HttpResponse.BodyHandlers.ofString());
+                .header("token", token).GET().build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(200, result.statusCode());
         assertEquals(expected, json.readTree(result.body()).path("content").path("dau").asLong(-1));
     }

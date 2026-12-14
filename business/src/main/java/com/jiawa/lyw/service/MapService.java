@@ -25,8 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.IOException;
 import java.util.*;
 
 
@@ -107,41 +106,27 @@ public class MapService {
             throw new BusinessException(BusinessExceptionEnum.IMAGE_NOT_ERROR);
         }
 
-        List<String> urls = new ArrayList<>();
-
+        List<PostImageInput.Image> images = new ArrayList<>();
         try {
-            for (int i = 0; i < files.length; i++) {
-                MultipartFile file = files[i];
-                String url = saveSingleImage(
-                        locationId,
-                        file,
-                        i + 1,              // seq 自动排序
-                        description
-                );
-                urls.add(url);
+            for (MultipartFile file : files) {
+                if (file == null || file.isEmpty() || file.getSize() > PostImageInput.MAX_BYTES) {
+                    throw new BusinessException(BusinessExceptionEnum.IMAGE_NOT_ERROR);
+                }
+                images.add(PostImageInput.multipart(file.getContentType(), file.getBytes()));
+            }
+            List<String> urls = new ArrayList<>();
+            for (var image : images) {
+                urls.add(saveSingleImage(locationId, image, urls.size() + 1, description));
             }
             return urls;
-
-        } catch (Exception e) {
+        } catch (IOException | IllegalArgumentException error) {
             throw new BusinessException(BusinessExceptionEnum.IMAGE_NOT_ERROR);
         }
     }
 
-
-    private String saveSingleImage(Long locationId,
-                                   MultipartFile file,
-                                   Integer seq,
-                                   String description) throws Exception {
-
-        String originalFilename = file.getOriginalFilename();
-        String suffix = originalFilename.substring(originalFilename.lastIndexOf("."));
-        String fileName = UUID.randomUUID() + suffix;
-
-        Path uploadDir = storageProperties.locationsDir();
-        Files.createDirectories(uploadDir);
-        file.transferTo(uploadDir.resolve(fileName).toFile());
-
-        String imageUrl = "/uploads/location/" + fileName;
+    private String saveSingleImage(Long locationId, PostImageInput.Image decoded,
+                                   int seq, String description) throws IOException {
+        String imageUrl = "/uploads/location/" + ImageFiles.write(storageProperties.locationsDir(), decoded);
 
         LocationImage image = new LocationImage();
         image.setId(IdUtil.getSnowflakeNextId());
