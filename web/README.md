@@ -1,7 +1,5 @@
-# Vue 3 + Vite
+# 旅游分享用户端
 
-This template should help get you started developing with Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+[启动与验证](../README.md#本地启动) · [开发与构建脚本](package.json)
 
-## Recommended IDE Setup
-
-- [VS Code](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur) + [TypeScript Vue Plugin (Volar)](https://marketplace.visualstudio.com/items?itemName=Vue.vscode-typescript-vue-plugin).
+[入口](src/main.js) 初始化应用。帖子详情由 [共享模块](src/modules/post-detail/) 负责，修改前阅读 [入口设计](../docs/adr/0001-post-detail-module-seam.md)。部署时分别核对 [静态资源路径](vite.config.js) 和 [API 基址](src/utils/baseUrl.js)。

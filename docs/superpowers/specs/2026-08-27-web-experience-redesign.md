@@ -14,6 +14,8 @@
 
 ## 视觉方向
 
+历史概念图可查看[发现页](assets/discovery-concept.png)、[帖子详情](assets/post-detail-concept.png)和[个人主页](assets/profile-concept.png)。
+
 - 主背景使用纯白 `#ffffff`，辅助背景使用冷灰 `#f6f7f9`。
 - 品牌强调色沿用珊瑚红 `#ff3b4f`，正文使用炭黑 `#17181c`。
 - 图片是主要视觉载体；界面不依赖大面积渐变、重阴影或嵌套卡片。
