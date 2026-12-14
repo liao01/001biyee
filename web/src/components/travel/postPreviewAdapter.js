@@ -4,7 +4,7 @@ export const toPostPreview = (post, { baseUrl, maxDescriptionLength = 70 }) => {
   return {
     id: post.postId,
     raw: post,
-    image: baseUrl + (post.imageUrls?.split(',')[0] || ''),
+    image: post.imageUrls ? baseUrl + post.imageUrls.split(',')[0] : '',
     title: post.postTitle,
     description: description.length > maxDescriptionLength
       ? description.substring(0, maxDescriptionLength) + '...'

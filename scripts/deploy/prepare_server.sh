@@ -10,5 +10,12 @@ test "$available_kb" -ge 8388608 || { echo "less than 8GB disk available" >&2; e
 
 install -d -o root -g root -m 755 /opt/lyw /opt/lyw/releases /opt/lyw/backups
 install -d -o root -g root -m 700 /opt/lyw/secrets
-install -d -o root -g root -m 755 /opt/lyw/data/mysql /opt/lyw/data/mongo /opt/lyw/data/redis /opt/lyw/data/uploads
+install -d -o root -g root -m 755 \
+  /opt/lyw/data/mysql \
+  /opt/lyw/data/mongo \
+  /opt/lyw/data/redis \
+  /opt/lyw/data/uploads
+install -d -o 65534 -g 65534 -m 755 /opt/lyw/data/prometheus
+# 仅在启用 search profile 时使用；OpenSearch 镜像以 UID/GID 1000 运行。
+install -d -o 1000 -g 1000 -m 750 /opt/lyw/data/opensearch
 echo "server directories ready"

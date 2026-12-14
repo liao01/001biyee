@@ -109,6 +109,7 @@
                 >{{ viewerState?.followed ? '已关注' : '关注' }}</button>
               </div>
             </div>
+            <ReportAction v-if="viewerState && !viewerState.selfAuthor" :key="viewerState.viewerId + ':' + postId" :target="{ postId: String(postId) }" />
           </header>
 
           <p v-if="viewerStateUnavailable || interactionMessage" class="post-detail__status" role="status">
@@ -144,6 +145,7 @@
                     <strong>{{ comment.membername }}</strong>
                   </div>
                   <span>{{ comment.commentContent }}</span>
+                  <ReportAction v-if="viewerState && !ownsComment(comment)" :key="viewerState.viewerId + ':' + comment.id + ':' + comment.commentContent" :target="{ commentId: String(comment.id) }" />
                   <div v-if="editingCommentId === String(comment.id)" class="post-detail__comment-edit">
                     <textarea v-model="editCommentDraft" :aria-label="`编辑评论内容 ${comment.id}`" />
                     <button type="button" :aria-label="`保存评论 ${comment.id}`" :disabled="commentPendingId !== null || !editCommentDraft.trim()" @click="handleUpdateComment(comment)">保存</button>
@@ -164,7 +166,9 @@
 </template>
 
 <script setup>
+import ReportAction from '../governance/ReportAction.vue'
 import { inject, ref, watch } from 'vue'
+import { v4 as uuidv4 } from 'uuid'
 import { CloseOutlined, HeartOutlined, LeftOutlined, RightOutlined, StarOutlined } from '@ant-design/icons-vue'
 
 import { postDetailHttp, postDetailHttpKey } from './postDetailHttp.js'
@@ -314,9 +318,13 @@ const handleCreateComment = async () => {
   commentPending.value = true
   commentMessage.value = ''
   try {
-    const comment = await http.createComment(props.postId, content)
+    const key = `${viewerState.value.viewerId}:${props.postId}:${content}`
+    if (!createCommentAttempt || createCommentAttempt.key !== key) createCommentAttempt = { key, id: uuidv4() }
+    const comment = await http.createComment(props.postId, content, createCommentAttempt.id)
     if (currentRequestVersion !== requestVersion) return
-    detail.value.comments.push(comment)
+    createCommentAttempt = null
+    if (comment.pendingReview) commentMessage.value = '评论已提交审核，通过后公开。'
+    else detail.value.comments.push(comment)
     commentDraft.value = ''
   } catch {
     if (currentRequestVersion === requestVersion) {
@@ -339,7 +347,11 @@ const startCommentEdit = (comment) => {
 const cancelCommentEdit = () => {
   editingCommentId.value = null
   editCommentDraft.value = ''
+  updateCommentAttempt = null
 }
+
+let createCommentAttempt = null
+let updateCommentAttempt = null
 
 const handleUpdateComment = async (comment) => {
   const content = editCommentDraft.value.trim()
@@ -349,10 +361,16 @@ const handleUpdateComment = async (comment) => {
   commentPendingId.value = String(comment.id)
   commentMessage.value = ''
   try {
-    const updated = await http.updateComment(comment.id, content)
+    const key = `${viewerState.value.viewerId}:${comment.id}:${content}`
+    if (!updateCommentAttempt || updateCommentAttempt.key !== key) updateCommentAttempt = { key, id: uuidv4() }
+    const updated = await http.updateComment(comment.id, content, updateCommentAttempt.id)
     if (currentRequestVersion !== requestVersion) return
-    const index = detail.value.comments.findIndex((item) => String(item.id) === String(updated.id))
-    if (index >= 0) detail.value.comments.splice(index, 1, updated)
+    updateCommentAttempt = null
+    if (updated.pendingReview) commentMessage.value = '修改已提交审核，原评论在审核通过前保持不变。'
+    else {
+      const index = detail.value.comments.findIndex((item) => String(item.id) === String(updated.id))
+      if (index >= 0) detail.value.comments.splice(index, 1, updated)
+    }
     cancelCommentEdit()
   } catch {
     if (currentRequestVersion === requestVersion) {

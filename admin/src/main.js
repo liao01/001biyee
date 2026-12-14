@@ -12,7 +12,7 @@ import { configureGlobalAxios } from './utils/baseUrl.js'
 
 const app = createApp(App);
 const pinia = createPinia()
-app.use(pinia).use(Antd).use(store).use(router).mount('#app');
+app.use(pinia).use(Antd).use(store).use(router);
 
 // 全局使用图标
 const icons = Icons;
@@ -24,22 +24,19 @@ for (const i in icons) {
  * axios拦截器
  */
 axios.interceptors.request.use(function (config) {
-    console.log('请求参数：', config);
     let _token = store.state.user.token;
     if (_token){
         config.headers.token = _token;//像请求头保存token
-        console.log("请求headers增加token",_token)
     }
     return config;
 }, error => {
     return Promise.reject(error);
 });
 axios.interceptors.response.use(function (response) {
-    console.log('返回结果：', response);
     return response;
 }, error => {
-    console.log('返回错误：', error);
     return Promise.reject(error);
 });
 
 configureGlobalAxios(axios)
+app.mount('#app')

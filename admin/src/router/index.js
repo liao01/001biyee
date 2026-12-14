@@ -6,6 +6,7 @@ import Dashboard from '../view/page/Dashboard.vue'
 import UserManagement from "../view/page/UserManagement.vue";
 import uploadMap from "../view/page/upload-map.vue";
 import LocationAdmin from "../view/page/LocationAdmin.vue";
+import Moderation from '../view/page/Moderation.vue'
 
 const routes = [
   {
@@ -13,6 +14,10 @@ const routes = [
     component: Home,
     redirect: '/home/dashboard',
     children: [
+      {
+        path: 'operations',
+        component: () => import('../view/page/Operations.vue')
+      },
       {
         path: 'dashboard',
         component: Dashboard
@@ -25,6 +30,12 @@ const routes = [
       },{
         path: 'LocationAdmin',
         component: LocationAdmin
+      },{
+        path: 'moderation',
+        component: Moderation
+      },{
+        path: 'governance',
+        component: () => import('../view/page/Governance.vue')
       }
     ]
   },

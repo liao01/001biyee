@@ -85,7 +85,7 @@ class PostServiceCategoryTests {
         req.setStatus(2);
         req.setCategoryCode("CITY_WALK");
 
-        service.savePost(req);
+        service.saveApproved(req, 100L, 123L);
 
         ArgumentCaptor<Post> postCaptor = ArgumentCaptor.forClass(Post.class);
         verify(postMapper).insert(postCaptor.capture());
@@ -100,8 +100,18 @@ class PostServiceCategoryTests {
         req.setCategoryCode("MISSING");
         when(postCategoryService.requireEnabled(anyString())).thenThrow(IllegalArgumentException.class);
 
-        assertThrows(IllegalArgumentException.class, () -> service.savePost(req));
+        assertThrows(IllegalArgumentException.class, () -> service.saveApproved(req, 100L, 123L));
         verify(postMapper, never()).insert(org.mockito.ArgumentMatchers.any(Post.class));
+    }
+
+    @Test
+    void remoteImageIsRejectedBeforeWritingPostOrPublicFiles() throws Exception {
+        PostReq req = validRequest();
+        req.setCategoryCode("CITY_WALK");
+        req.getImages().get(0).setImageUrl("https://example.invalid/image.png");
+        assertThrows(IllegalArgumentException.class, () -> service.saveApproved(req, 100L, 123L));
+        verify(postMapper, never()).insert(org.mockito.ArgumentMatchers.any(Post.class));
+        try (var entries = java.nio.file.Files.list(tempDir)) { assertEquals(0, entries.count()); }
     }
 
     private PostReq validRequest() {
@@ -109,7 +119,7 @@ class PostServiceCategoryTests {
         req.setTitle("城市散步");
         req.setContent("从老街走到江边。");
         PostReq.PostImage image = new PostReq.PostImage();
-        image.setImageUrl("");
+        image.setImageUrl(PostImageInputTests.png());
         image.setSeq(1);
         req.setImages(List.of(image));
         req.setTags(null);

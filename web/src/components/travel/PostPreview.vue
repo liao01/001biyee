@@ -2,7 +2,7 @@
   <article class="post-card">
     <button class="post-card__action custom-card" type="button" @click="emit('open', post)">
       <div class="post-card__media">
-        <img :src="post.image" :alt="post.title" loading="lazy">
+        <img v-if="post.image" :src="post.image" :alt="post.title" loading="lazy">
         <span class="post-card__category">
           <TagOutlined />
           {{ post.categoryName || '待分类' }}

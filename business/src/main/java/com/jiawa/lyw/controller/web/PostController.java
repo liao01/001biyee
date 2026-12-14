@@ -10,6 +10,7 @@ import com.jiawa.lyw.resp.PostInteractionResp;
 import com.jiawa.lyw.resp.PostUserResp;
 import com.jiawa.lyw.resp.PostViewerStateResp;
 import com.jiawa.lyw.service.PostService;
+import com.jiawa.lyw.service.PostModerationService;
 import com.jiawa.lyw.service.PostDetailService;
 import com.jiawa.lyw.service.PostCategoryService;
 import jakarta.validation.Valid;
@@ -26,16 +27,24 @@ public class PostController {
     private PostService postService;
 
     @Autowired
+    private PostModerationService postModerationService;
+
+    @Autowired
     private PostDetailService postDetailService;
 
     @Autowired
     private PostCategoryService postCategoryService;
 
     @PostMapping("/post-save")
-    public CommonResp<Object> savePost(@Valid @RequestBody PostReq req) throws IOException {
-        postService.savePost(req);
-        return new CommonResp<>();
+    public org.springframework.http.ResponseEntity<CommonResp<PostSubmissionResponse>> savePost(@Valid @RequestBody PostReq req) {
+        var result = postModerationService.submit(req);
+        boolean pending = result.reviewCase().state() == com.jiawa.lyw.moderation.application.ModerationReviewService.State.PENDING;
+        return org.springframework.http.ResponseEntity.status(pending ? 202 : 200).header("Cache-Control", "no-store")
+                .body(new CommonResp<>(new PostSubmissionResponse(req.getCommandId(), pending,
+                        postModerationService.publiclyVisible(result.reviewCase()))));
     }
+
+    public record PostSubmissionResponse(java.util.UUID commandId, boolean pendingReview, boolean publiclyVisible) { }
 
     @GetMapping("/categories")
     public CommonResp<List<com.jiawa.lyw.resp.PostCategoryResp>> categories() {
@@ -90,8 +99,12 @@ public class PostController {
 
     @PostMapping("/post-del")
     public CommonResp<Object> searchPosts(@Valid @RequestBody DelPostReq req){
-        postService.del(req);
-        return new CommonResp<>();
+        CommonResp<Object> response = new CommonResp<>();
+        if (!postService.del(req)) {
+            response.setSuccess(false);
+            response.setMessage("帖子不存在或无权操作");
+        }
+        return response;
     }
 
     @PostMapping("/post-UserPostQuery")

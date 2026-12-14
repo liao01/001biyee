@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationMapper">
+  <insert id="insertMember">
+    INSERT INTO itinerary_collaboration_member
+      (id, itinerary_id, member_id, role, state, invited_by_member_id, invited_at, accepted_at, created_at, updated_at)
+    VALUES
+      (#{id}, #{itineraryId}, #{memberId}, #{role}, #{state}, #{invitedByMemberId}, #{invitedAt}, #{acceptedAt}, #{now}, #{now})
+  </insert>
+
+  <select id="findMember" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationRows$MemberRow">
+    SELECT id, itinerary_id, member_id, role, state, invited_by_member_id, invited_at, accepted_at, updated_at
+    FROM itinerary_collaboration_member
+    WHERE itinerary_id = #{itineraryId} AND member_id = #{memberId}
+  </select>
+
+  <select id="findMemberById" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationRows$MemberRow">
+    SELECT id, itinerary_id, member_id, role, state, invited_by_member_id, invited_at, accepted_at, updated_at
+    FROM itinerary_collaboration_member
+    WHERE id = #{id}
+  </select>
+
+  <select id="lockMember" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationRows$MemberRow">
+    SELECT id, itinerary_id, member_id, role, state, invited_by_member_id, invited_at, accepted_at, updated_at
+    FROM itinerary_collaboration_member
+    WHERE itinerary_id = #{itineraryId} AND member_id = #{memberId}
+    FOR UPDATE
+  </select>
+
+  <select id="lockMemberById" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationRows$MemberRow">
+    SELECT id, itinerary_id, member_id, role, state, invited_by_member_id, invited_at, accepted_at, updated_at
+    FROM itinerary_collaboration_member
+    WHERE id = #{id}
+    FOR UPDATE
+  </select>
+
+  <select id="findMembers" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationRows$MemberRow">
+    SELECT id, itinerary_id, member_id, role, state, invited_by_member_id, invited_at, accepted_at, updated_at
+    FROM itinerary_collaboration_member
+    WHERE itinerary_id = #{itineraryId}
+    ORDER BY id ASC
+  </select>
+
+  <select id="findPendingInvitations" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationRows$MemberRow">
+    SELECT id, itinerary_id, member_id, role, state, invited_by_member_id, invited_at, accepted_at, updated_at
+    FROM itinerary_collaboration_member
+    WHERE member_id = #{memberId} AND state = 'INVITED'
+    ORDER BY invited_at DESC, id DESC
+  </select>
+
+  <update id="updateMember">
+    UPDATE itinerary_collaboration_member
+    SET role = #{role}, state = #{state}, accepted_at = #{acceptedAt}, updated_at = #{now}
+    WHERE id = #{id}
+  </update>
+
+  <select id="findActiveRole" resultType="string">
+    SELECT role
+    FROM itinerary_collaboration_member
+    WHERE itinerary_id = #{itineraryId} AND member_id = #{memberId} AND state = 'ACTIVE'
+  </select>
+
+  <select id="findActiveMemberships" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationMapper$ActiveMembershipRow">
+    SELECT itinerary_id, role
+    FROM itinerary_collaboration_member
+    WHERE member_id = #{memberId} AND state = 'ACTIVE'
+  </select>
+
+  <insert id="insertCommand">
+    INSERT INTO itinerary_collaboration_command
+      (id, command_id, actor_member_id, operation, itinerary_id, request_hash, created_at)
+    VALUES
+      (#{id}, #{commandId}, #{actorMemberId}, #{operation}, #{itineraryId}, #{requestHash}, #{now})
+  </insert>
+
+  <select id="findCommand" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationRows$CommandRow">
+    SELECT command_id, actor_member_id, operation, itinerary_id, request_hash,
+           result_member_id, result_itinerary_version
+    FROM itinerary_collaboration_command
+    WHERE command_id = #{commandId}
+  </select>
+
+  <update id="completeCommand">
+    UPDATE itinerary_collaboration_command
+    SET result_member_id = #{resultMemberId}, result_itinerary_version = #{resultItineraryVersion}
+    WHERE command_id = #{commandId}
+      AND result_member_id IS NULL AND result_itinerary_version IS NULL
+  </update>
+
+  <insert id="insertChange">
+    INSERT INTO itinerary_member_change
+      (id, itinerary_id, actor_member_id, target_member_id, change_type, previous_role, next_role, occurred_at)
+    VALUES
+      (#{id}, #{itineraryId}, #{actorMemberId}, #{targetMemberId}, #{changeType}, #{previousRole}, #{nextRole}, #{occurredAt})
+  </insert>
+
+  <insert id="insertNotification">
+    INSERT INTO itinerary_collaboration_notification
+      (id, recipient_member_id, itinerary_id, change_id, notification_type, created_at)
+    VALUES
+      (#{id}, #{recipientMemberId}, #{itineraryId}, #{changeId}, #{notificationType}, #{now})
+  </insert>
+
+  <select id="findNotifications" resultType="com.jiawa.lyw.itinerarycollaboration.infrastructure.CollaborationRows$NotificationRow">
+    SELECT id, itinerary_id, notification_type, created_at, read_at
+    FROM itinerary_collaboration_notification
+    WHERE recipient_member_id = #{recipientMemberId}
+    <if test="cursorCreatedAt != null and cursorId != null">
+      AND (created_at &lt; #{cursorCreatedAt}
+        OR (created_at = #{cursorCreatedAt} AND id &lt; #{cursorId}))
+    </if>
+    ORDER BY created_at DESC, id DESC
+    LIMIT #{limit}
+  </select>
+
+  <update id="markNotificationRead">
+    UPDATE itinerary_collaboration_notification
+    SET read_at = COALESCE(read_at, #{now})
+    WHERE id = #{notificationId} AND recipient_member_id = #{recipientMemberId}
+  </update>
+</mapper>

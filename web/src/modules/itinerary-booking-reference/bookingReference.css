@@ -1,0 +1,140 @@
+.booking-reference-panel {
+  display: grid;
+  gap: var(--travel-space-4);
+  min-width: 0;
+  padding: var(--travel-space-5);
+}
+
+.booking-reference-panel__header,
+.booking-reference-card__title {
+  align-items: start;
+  display: flex;
+  gap: var(--travel-space-3);
+  justify-content: space-between;
+}
+
+.booking-reference-panel__header h2,
+.booking-reference-manual h3,
+.booking-reference-confirmed h3,
+.booking-reference-card h3 {
+  color: var(--travel-color-text);
+  margin: 0;
+}
+
+.booking-reference-panel__header > div > p:last-child,
+.booking-reference-manual > p,
+.booking-reference-card > p {
+  color: var(--travel-color-text-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: var(--travel-space-2) 0 0;
+}
+
+.booking-reference-search,
+.booking-reference-manual,
+.booking-reference-confirmed {
+  border-top: 1px solid var(--travel-color-border);
+  display: grid;
+  gap: var(--travel-space-3);
+  padding-top: var(--travel-space-4);
+}
+
+.booking-reference-search .travel-secondary-button,
+.booking-reference-manual .travel-primary-button,
+.booking-reference-card .travel-primary-button {
+  justify-self: start;
+}
+
+.booking-reference-panel__notice {
+  background: var(--travel-color-bg-subtle);
+  border-left: 3px solid var(--travel-color-brand);
+  color: var(--travel-color-text-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+  padding: var(--travel-space-3);
+}
+
+.booking-reference-panel__error {
+  color: var(--itinerary-danger);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.booking-reference-candidates,
+.booking-reference-confirmed ul {
+  display: grid;
+  gap: var(--travel-space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.booking-reference-card {
+  border: 1px solid var(--travel-color-border);
+  border-radius: var(--travel-radius-md);
+  display: grid;
+  gap: var(--travel-space-3);
+  padding: var(--travel-space-4);
+}
+
+.booking-reference-card__title > span {
+  background: var(--travel-color-brand-soft);
+  border-radius: 999px;
+  color: var(--travel-color-brand-strong);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.booking-reference-card__meta {
+  display: grid;
+  gap: var(--travel-space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.booking-reference-card__meta div {
+  min-width: 0;
+}
+
+.booking-reference-card__meta dt {
+  color: var(--travel-color-text-muted);
+  font-size: 12px;
+}
+
+.booking-reference-card__meta dd {
+  color: var(--travel-color-text-secondary);
+  font-size: 13px;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.booking-reference-card a {
+  color: var(--travel-color-brand-strong);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.booking-reference-confirmed li {
+  align-items: baseline;
+  border-top: 1px solid var(--travel-color-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--travel-space-2);
+  justify-content: space-between;
+  padding-top: var(--travel-space-3);
+}
+
+.booking-reference-confirmed li span {
+  color: var(--travel-color-text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 767px) {
+  .booking-reference-card__meta {
+    grid-template-columns: 1fr;
+  }
+}

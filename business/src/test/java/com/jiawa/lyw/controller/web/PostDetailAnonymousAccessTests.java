@@ -7,6 +7,7 @@ import com.jiawa.lyw.interceptor.LogInterceptor;
 import com.jiawa.lyw.interceptor.WebLoginInterceptor;
 import com.jiawa.lyw.resp.PostDetailResp;
 import com.jiawa.lyw.service.PostService;
+import com.jiawa.lyw.service.PostModerationService;
 import com.jiawa.lyw.service.PostDetailService;
 import com.jiawa.lyw.service.PostCategoryService;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +48,9 @@ class PostDetailAnonymousAccessTests {
 
     @MockitoBean
     private PostService postService;
+
+    @MockitoBean
+    private PostModerationService postModerationService;
 
     @MockitoBean
     private PostDetailService postDetailService;

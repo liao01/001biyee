@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jiawa.lyw.bookingreference.infrastructure.BookingReferenceMapper">
+  <insert id="insert">
+    INSERT INTO itinerary_booking_reference
+      (id, itinerary_id, itinerary_day_id, item_id, reference_type, source_kind, source_name,
+       title, summary, place_name, start_at, end_at, source_updated_at, reference_price, currency,
+       external_url, confirmation_command_id, request_hash, confirmed_by_member_id, confirmed_at)
+    VALUES
+      (#{id}, #{itineraryId}, #{itineraryDayId}, #{itemId}, #{referenceType}, #{sourceKind}, #{sourceName},
+       #{title}, #{summary}, #{placeName}, #{startAt}, #{endAt}, #{sourceUpdatedAt}, #{referencePrice}, #{currency},
+       #{externalUrl}, #{confirmationCommandId}, #{requestHash}, #{confirmedByMemberId}, #{confirmedAt})
+  </insert>
+
+  <select id="findByConfirmationCommand"
+          resultType="com.jiawa.lyw.bookingreference.infrastructure.BookingReferenceRows$ReferenceRow">
+    SELECT id, itinerary_id, itinerary_day_id, item_id, reference_type, source_kind, source_name,
+           title, summary, place_name, start_at, end_at, source_updated_at, reference_price, currency,
+           external_url, confirmation_command_id, request_hash, confirmed_by_member_id, confirmed_at,
+           created_at, updated_at
+    FROM itinerary_booking_reference
+    WHERE confirmation_command_id = #{commandId}
+  </select>
+
+  <select id="findByItinerary"
+          resultType="com.jiawa.lyw.bookingreference.infrastructure.BookingReferenceRows$ReferenceRow">
+    SELECT id, itinerary_id, itinerary_day_id, item_id, reference_type, source_kind, source_name,
+           title, summary, place_name, start_at, end_at, source_updated_at, reference_price, currency,
+           external_url, confirmation_command_id, request_hash, confirmed_by_member_id, confirmed_at,
+           created_at, updated_at
+    FROM itinerary_booking_reference
+    WHERE itinerary_id = #{itineraryId}
+    ORDER BY confirmed_at, id
+  </select>
+</mapper>

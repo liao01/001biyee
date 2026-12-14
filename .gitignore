@@ -36,3 +36,10 @@ __pycache__/
 
 baseline.json
 security-scan-report.json
+
+# Local demo seed results (contain generated demo passwords) and mail capture.
+/.demo/
+
+# Playwright 本地报告与失败现场。
+/web/test-results/
+/web/playwright-report/

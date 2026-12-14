@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { toPostPreview } from './postPreviewAdapter.js'
 
 describe('帖子预览适配器', () => {
+  it('没有图片的游记不请求无效图片地址', () => {
+    expect(toPostPreview({ postId: '25', postTitle: '游记' }, { baseUrl: '/lyw' }).image).toBe('')
+  })
+
   it('把后端帖子响应收敛为统一预览模型', () => {
     const preview = toPostPreview({
       postId: '42',
