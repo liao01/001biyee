@@ -35,6 +35,9 @@ class PostMediaControllerTests {
         Files.write(root.resolve("private.png"), new byte[]{1,2,3});
         Files.createDirectories(root.resolve("avatar"));
         Files.write(root.resolve("avatar/avatar.png"), new byte[]{4,5,6});
+        Files.createDirectories(root.resolve("location"));
+        Files.writeString(root.resolve("location/notes.txt"), "测试数据");
+        Files.write(root.resolve("location/photo.jpg"), new byte[]{7,8,9});
         var storage = new StorageProperties(); storage.setUploadDir(root);
         var mapper = mock(PostMapperCust.class);
         try (var context = new GenericWebApplicationContext()) {
@@ -44,12 +47,14 @@ class PostMediaControllerTests {
             context.registerBean(PostMapperCust.class, () -> mapper);
             context.registerBean(PublicPostImages.class);
             context.registerBean(MvcConfig.class);
-            context.registerBean(com.jiawa.lyw.config.WebMvcConfig.class);
             context.registerBean(PostMediaController.class);
             context.refresh();
             var mvc = MockMvcBuilders.webAppContextSetup(context).build();
             mvc.perform(get("/uploads/private.png")).andExpect(status().isNotFound());
             mvc.perform(get("/uploads/avatar/avatar.png")).andExpect(status().isOk());
+            mvc.perform(get("/uploads/location/notes.txt")).andExpect(status().isNotFound());
+            mvc.perform(get("/uploads/location/photo.jpg")).andExpect(status().isOk())
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"));
         }
     }
 }

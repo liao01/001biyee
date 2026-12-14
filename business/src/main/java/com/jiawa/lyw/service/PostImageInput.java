@@ -16,6 +16,14 @@ public final class PostImageInput {
         byte[] data;
         try { data = Base64.getDecoder().decode(input.substring(comma + 1)); }
         catch (IllegalArgumentException e) { throw new IllegalArgumentException("图片编码无效"); }
+        return decode(prefix, data);
+    }
+
+    static Image multipart(String mime, byte[] data) {
+        return decode("data:" + mime + ";base64", data);
+    }
+
+    private static Image decode(String prefix, byte[] data) {
         if (data.length == 0 || data.length > MAX_BYTES) throw new IllegalArgumentException("图片无效或过大");
         String suffix;
         if (prefix.equals("data:image/png;base64") && starts(data, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) suffix = ".png";

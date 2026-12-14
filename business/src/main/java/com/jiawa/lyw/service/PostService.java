@@ -21,8 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
@@ -86,27 +84,9 @@ public class PostService {
         postMapper.insert(post);
 
         log.info("保存帖子图片开始:{}", postID);
-        Path uploadDir = storageProperties.postsDir();
-        Files.createDirectories(uploadDir);
-
-        var createdFiles = new java.util.ArrayList<Path>();
-        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
-                @Override public void afterCompletion(int status) {
-                    if (status != STATUS_COMMITTED) for (Path file : createdFiles) {
-                        try { Files.deleteIfExists(file); } catch (IOException failure) { log.warn("清理回滚图片失败", failure); }
-                    }
-                }
-            });
-        }
         for (int i = 0; i < images.size(); i++) {
             PostReq.PostImage img = images.get(i);
-            var image = decoded.get(i);
-            String newFileName = java.util.UUID.randomUUID().toString().replace("-", "") + image.suffix();
-            Path destination = uploadDir.resolve(newFileName);
-            Files.createFile(destination);
-            createdFiles.add(destination);
-            Files.write(destination, image.bytes(), java.nio.file.StandardOpenOption.WRITE);
+            String newFileName = ImageFiles.write(storageProperties.postsDir(), decoded.get(i));
 
             // 保存到数据库
             PostImage postImage = new PostImage();
