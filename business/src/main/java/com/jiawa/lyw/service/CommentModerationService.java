@@ -140,7 +140,7 @@ public class CommentModerationService implements ModerationTarget {
         if (action == ModerationReviewService.Action.APPROVE && !s.create()) {
             if (current.moderationVersion() == reviewed.sourceVersion()
                     && Objects.equals(current.content(), reviewed.candidate().content())
-                    && reviewed.state() == ModerationReviewService.State.RESTRICTED
+                    && reviewed.state().withdrawn()
                     && history.wasPublished(reviewed.candidate().id())) return;
             requireVisible(current);
             if (current.moderationVersion() != s.previousVersion() || !Objects.equals(current.content(), s.previousContent())
@@ -149,7 +149,7 @@ public class CommentModerationService implements ModerationTarget {
             return;
         }
         if (s.create() && action == ModerationReviewService.Action.APPROVE
-                && reviewed.state() != ModerationReviewService.State.RESTRICTED)
+                && !reviewed.state().withdrawn())
             throw new IllegalStateException("评论标识冲突或发布历史不可核验");
         if (reviewed.state() == ModerationReviewService.State.PENDING
                 || !history.wasPublished(reviewed.candidate().id()))

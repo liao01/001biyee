@@ -212,7 +212,13 @@ public final class ModerationStore implements ModerationSubmissionService.Reposi
                         published = false;
                     } else if (everPublished) throw new IllegalStateException("审核历史不一致");
                 }
-                case DELETE -> throw new IllegalStateException("已删除的审核候选不可恢复");
+                case DELETE -> {
+                    // 删除公开行程会撤下公开页并推进版本；从限制状态删除不改变行程。
+                    if (published) {
+                        transitions = Math.addExact(transitions, 1);
+                        published = false;
+                    }
+                }
             }
         }
         if (!everPublished || published) throw new IllegalStateException("审核历史不可恢复");

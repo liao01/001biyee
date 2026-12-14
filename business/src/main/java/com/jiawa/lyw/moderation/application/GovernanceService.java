@@ -2,6 +2,7 @@ package com.jiawa.lyw.moderation.application;
 
 import com.jiawa.lyw.moderation.infrastructure.GovernanceStore;
 import com.jiawa.lyw.moderation.infrastructure.ModerationStore;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +31,11 @@ public class GovernanceService {
     public record Option(Outcome code,String label) {}
     public record Resolution(UUID id, UUID requestId, long adminId, Outcome outcome, String reason, Instant at) {}
     public record Notice(UUID commandId, Instant at, String title, String outcome, String reason, Instant appealUntil, boolean canAppeal) {}
-    public record Request(UUID id, UUID caseId, Long reporter, UUID appealed, String reference, String reason, Instant at) {}
+    /**
+     * 举报或申诉。{@code round} 是提交时内容的公开轮次：内容每次被限制或删除后恢复公开，轮次加一。
+     * 同一会员在同一轮次只能举报一次，内容恢复后可以再举报一次。
+     */
+    public record Request(UUID id, UUID caseId, Long reporter, UUID appealed, String reference, String reason, Instant at, int round) {}
     public record QueueItem(UUID id, boolean appeal, Instant at, String type, String title) {}
     public record Event(Instant at, String action, String actor, String reason, UUID commandId) {}
     public record Evidence(UUID caseId, String content, String risk, String riskReason, String riskEvidence,
@@ -63,27 +68,59 @@ public class GovernanceService {
     public void report(long member, UUID id, ReportSource.Surface surface, String publicId, String raw) {
         String reason = reason(id, raw);
         String ref = surface.name() + "/" + publicId;
-        var previous = store.request(id,false);
-        if (previous.isPresent()) {
-            var r = previous.get();
-            if (!Objects.equals(member,r.reporter()) || !r.reference().equals(ref) || !r.reason().equals(reason))
-                throw new IllegalStateException();
-            return;
-        }
+        if (replayedReport(member, id, ref, reason)) return;
         // 并发提交可能让同一会员略微超过上限；上限用于抑制滥用，不是精确配额。
         if (store.reportsSince(member, clock.instant().minus(REPORT_WINDOW)) >= REPORT_LIMIT)
             throw new ReportLimitExceeded();
-        var current = source(surface).lockPublic(surface,publicId);
-        if (current.author()==member) throw new IllegalArgumentException("不能举报自己的内容");
-        var caseId = store.publishedCase(current).orElseGet(()->registerLegacy(current));
-        var entry = moderation.lock(caseId).orElseThrow(IllegalStateException::new);
+        var source = source(surface);
+        var located = source.readPublic(surface,publicId);
+        if (located.author()==member) throw new IllegalArgumentException("不能举报自己的内容");
+        // 与审核决定保持同一加锁顺序：先锁已有案件，再锁公开内容，避免与处置事务互相等待。
+        var existing = store.publishedCase(located);
+        UUID caseId;
+        ModerationReviewService.Case entry;
+        ReportSource.Evidence current;
+        if (existing.isPresent()) {
+            caseId = existing.get();
+            entry = moderation.lock(caseId).orElseThrow(IllegalStateException::new);
+            current = source.lockPublic(surface,publicId);
+            if (!sameVersion(located, current)) throw new IllegalStateException("公开版本已变化");
+        } else {
+            // 历史内容首次被举报：持有内容锁登记新案件。新案件在提交前对其他事务不可见，不会形成循环等待；
+            // 若加锁后发现案件已由并发举报登记，则放弃本次请求，由客户端重试走上面的路径。
+            current = source.lockPublic(surface,publicId);
+            if (store.publishedCase(current).isPresent()) throw new IllegalStateException("案件已由并发请求登记");
+            caseId = registerLegacy(current);
+            entry = moderation.lock(caseId).orElseThrow(IllegalStateException::new);
+        }
         var candidate = entry.candidate();
         if (candidate.kind()!=current.kind() || candidate.authorId()!=current.author()
                 || !candidate.title().equals(current.title()) || !candidate.content().equals(current.content())
                 || entry.state()==ModerationReviewService.State.DELETED || entry.state()==ModerationReviewService.State.RESTRICTED
                 || (entry.state()==ModerationReviewService.State.PENDING && !ReportSource.legacy(entry)))
             throw new IllegalStateException("公开版本已变化");
-        store.insert(new Request(id,caseId,member,null,ref,reason,clock.instant()));
+        try {
+            store.insert(new Request(id,caseId,member,null,ref,reason,clock.instant(),publicRound(caseId)));
+        } catch (DuplicateKeyException duplicate) {
+            // 同一命令的并发重试：先提交的请求已写入，按幂等重放返回成功；其他冲突仍然拒绝。
+            if (!replayedReport(member, id, ref, reason)) throw duplicate;
+        }
+    }
+
+    private boolean replayedReport(long member, UUID id, String ref, String reason) {
+        var previous = store.request(id,false);
+        if (previous.isEmpty()) return false;
+        var r = previous.get();
+        if (!Objects.equals(member,r.reporter()) || !r.reference().equals(ref) || !r.reason().equals(reason))
+            throw new IllegalStateException();
+        return true;
+    }
+
+    private static boolean sameVersion(ReportSource.Evidence located, ReportSource.Evidence current) {
+        return located.kind()==current.kind() && located.target().equals(current.target())
+                && located.author()==current.author() && located.version()==current.version()
+                && located.title().equals(current.title()) && located.content().equals(current.content())
+                && Objects.equals(located.publicationCommand(), current.publicationCommand());
     }
 
     private UUID registerLegacy(ReportSource.Evidence evidence) {
@@ -121,15 +158,22 @@ public class GovernanceService {
         var entry=moderation.lock(decision.caseId()).orElseThrow(IllegalStateException::new);
         if (entry.candidate().authorId()!=member || decision.action()==ModerationReviewService.Action.APPROVE)
             throw new IllegalStateException();
-        var previous=store.request(id,false);
-        if (previous.isPresent()) {
-            var request=previous.get();
-            if (!original.equals(request.appealed()) || !request.reason().equals(reason)) throw new IllegalStateException();
-            return;
-        }
+        if (replayedAppeal(id, original, reason)) return;
         Instant at=clock.instant();
         if (!latest(decision) || !at.isBefore(decision.at().plus(APPEAL_PERIOD))) throw new IllegalStateException();
-        store.insert(new Request(id,decision.caseId(),null,original,"decision/"+original,reason,at));
+        try {
+            store.insert(new Request(id,decision.caseId(),null,original,"decision/"+original,reason,at,publicRound(decision.caseId())));
+        } catch (DuplicateKeyException duplicate) {
+            if (!replayedAppeal(id, original, reason)) throw duplicate;
+        }
+    }
+
+    private boolean replayedAppeal(UUID id, UUID original, String reason) {
+        var previous=store.request(id,false);
+        if (previous.isEmpty()) return false;
+        var request=previous.get();
+        if (!original.equals(request.appealed()) || !request.reason().equals(reason)) throw new IllegalStateException();
+        return true;
     }
 
     private List<Outcome> outcomes(Request request, ModerationReviewService.Case entry,long admin) {
@@ -148,30 +192,64 @@ public class GovernanceService {
     public void resolve(long admin, UUID requestId, UUID id, Outcome outcome, String raw) {
         String reason=reason(id,raw);
         if (outcome==null) throw new IllegalArgumentException();
+        var located=store.request(requestId,false).orElseThrow(IllegalArgumentException::new);
+        if (replayedResolution(requestId,admin,id,outcome,reason)) return;
+        // 先锁案件再锁请求：同一内容的所有处置都在案件锁下串行，自动结案其他举报时不会等待别的处置事务。
+        var entry=moderation.lock(located.caseId()).orElseThrow(IllegalStateException::new);
         var request=store.request(requestId,true).orElseThrow(IllegalArgumentException::new);
-        var prior=store.resolved(requestId);
-        if (prior.isPresent()) {
-            var r=prior.get();
-            if (!id.equals(r.id()) || admin!=r.adminId() || outcome!=r.outcome() || !reason.equals(r.reason()))
-                throw new IllegalStateException();
-            return;
-        }
-        var entry=moderation.lock(request.caseId()).orElseThrow(IllegalStateException::new);
+        if (replayedResolution(requestId,admin,id,outcome,reason)) return;
         if (!outcomes(request,entry,admin).contains(outcome) || moderation.findDecision(id).isPresent())
             throw new IllegalStateException();
-        // Resolve under the case lock before applying the decision. Both writes roll back on failure.
-        store.resolve(new Resolution(id,requestId,admin,outcome,reason,clock.instant()));
+        Instant at=clock.instant();
+        // Resolve under the case lock before applying the decision. All writes roll back on failure.
+        store.resolve(new Resolution(id,requestId,admin,outcome,reason,at));
         switch(outcome) {
-            case DELETE, RESTRICT -> review.decide(admin,id,request.caseId(),
-                    outcome==Outcome.DELETE ? ModerationReviewService.Action.DELETE : ModerationReviewService.Action.RESTRICT,reason);
+            case DELETE, RESTRICT -> {
+                review.decide(admin,id,request.caseId(),
+                        outcome==Outcome.DELETE ? ModerationReviewService.Action.DELETE : ModerationReviewService.Action.RESTRICT,reason);
+                closeSiblingReports(request,admin,id,outcome,reason,at);
+            }
             case OVERTURN -> {
                 var original=moderation.findDecision(request.appealed()).orElseThrow(IllegalStateException::new);
-                if (original.action()==ModerationReviewService.Action.RESTRICT && latest(original)
-                        && entry.state()==ModerationReviewService.State.RESTRICTED)
+                if (!latest(original)) break;
+                if (original.action()==ModerationReviewService.Action.RESTRICT && entry.state()==ModerationReviewService.State.RESTRICTED)
                     review.decide(admin,id,request.caseId(),ModerationReviewService.Action.APPROVE,reason);
+                else if (original.action()==ModerationReviewService.Action.DELETE && entry.state()==ModerationReviewService.State.DELETED)
+                    review.restoreDeleted(admin,id,request.caseId(),reason);
             }
             default -> { }
         }
+    }
+
+    private boolean replayedResolution(UUID requestId, long admin, UUID id, Outcome outcome, String reason) {
+        var prior=store.resolved(requestId);
+        if (prior.isEmpty()) return false;
+        var r=prior.get();
+        if (!id.equals(r.id()) || admin!=r.adminId() || outcome!=r.outcome() || !reason.equals(r.reason()))
+            throw new IllegalStateException();
+        return true;
+    }
+
+    /** 内容被限制或删除后，同一内容其他待处理的举报按同一结果结案，举报人都会收到处置通知。 */
+    private void closeSiblingReports(Request handled, long admin, UUID decision, Outcome outcome, String reason, Instant at) {
+        for (var sibling : store.requests(handled.caseId())) {
+            if (sibling.appealed()!=null || sibling.id().equals(handled.id()) || store.resolved(sibling.id()).isPresent()) continue;
+            // 由决定与举报派生的稳定标识：同一决定重放不会产生第二条结案记录。
+            UUID closure=UUID.nameUUIDFromBytes((decision+"/"+sibling.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            store.resolve(new Resolution(closure,sibling.id(),admin,outcome,reason,at));
+        }
+    }
+
+    /** 内容的公开轮次：每次在限制或删除之后恢复公开（批准）计一轮。 */
+    private int publicRound(UUID caseId) {
+        int round=0;
+        ModerationReviewService.Action previous=null;
+        for (var decision : moderation.history(caseId)) {
+            if (decision.action()==ModerationReviewService.Action.APPROVE && previous!=null
+                    && previous!=ModerationReviewService.Action.APPROVE) round++;
+            previous=decision.action();
+        }
+        return round;
     }
 
     public ModerationTarget.Attachment attachment(UUID id,int index) {

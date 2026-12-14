@@ -228,9 +228,10 @@ public class TravelogueApplication implements ModerationTarget {
                     throw new IllegalStateException("公开游记已变更");
                 if (!approving) {
                     publisher.moderate(draft.authorId(), prior.postId(), draft.title(), draft.content(), action);
-                } else if (reviewed.state() == ModerationReviewService.State.RESTRICTED) {
+                } else if (reviewed.state().withdrawn()) {
                     publisher.validateCategory(request.category());
-                    publisher.restore(draft.authorId(), prior.postId(), request.category(), draft.title(), draft.content());
+                    publisher.restore(draft.authorId(), prior.postId(), request.category(), draft.title(), draft.content(),
+                            reviewed.state() == ModerationReviewService.State.DELETED);
                 }
                 return;
             }
@@ -306,7 +307,8 @@ public class TravelogueApplication implements ModerationTarget {
     public interface Publisher {
         long publish(long actor, String category, String title, String content);
         default void validateCategory(String category) { }
-        default void restore(long actor, long postId, String category, String title, String content) {
+        /** @param deleted 原处置为删除；只从对应的隐藏状态恢复，不改写作者自行删除的游记。 */
+        default void restore(long actor, long postId, String category, String title, String content, boolean deleted) {
             throw new IllegalStateException("游记恢复不可用");
         }
         default void moderate(long actor, long postId, String title, String content, ModerationReviewService.Action action) {

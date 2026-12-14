@@ -19,6 +19,9 @@ public interface ReportSource {
         };
     }
     boolean supports(Surface surface);
+    /** 不加锁读取公开内容，只用于定位审核案件；写入前必须再调用 {@link #lockPublic} 并核对结果。 */
+    Evidence readPublic(Surface surface, String publicId);
+    /** 锁定公开内容。调用方应先锁定已有审核案件，与审核决定的加锁顺序（案件在前、内容在后）一致。 */
     Evidence lockPublic(Surface surface, String publicId);
     void applyLegacy(ModerationReviewService.Case item, ModerationReviewService.Action action, ModerationPermit permit);
     default int images(ModerationReviewService.Case item) { return 0; }

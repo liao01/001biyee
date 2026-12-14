@@ -262,6 +262,12 @@ class ItineraryHttpIT {
         assertEquals(7, getSnapshot(owner, itineraryId).path("content").path("version").asInt());
         assertEquals("DELETED", jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?", String.class, publication.toString()));
         assertEquals(6, jdbc.queryForObject("SELECT COUNT(*) FROM content_moderation_decision WHERE case_id=?", Integer.class, publication.toString()));
+
+        // 申诉复核撤销删除时恢复公开版本；从限制状态删除没有推进版本，恢复推进一次。
+        reviewService.restoreDeleted(7, UUID.randomUUID(), publication, "测试数据：申诉撤销删除");
+        performJson(get("/web/public-itineraries/{id}", publication), null, null).andExpect(status().isOk());
+        assertEquals(8, getSnapshot(owner, itineraryId).path("content").path("version").asInt());
+        assertEquals("APPROVED", jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?", String.class, publication.toString()));
     }
 
     @Test

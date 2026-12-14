@@ -8,7 +8,7 @@
       </select>
       <a-button :disabled="saving" :loading="loading" @click="load(0)">刷新</a-button>
     </header>
-    <p>申诉须由其他管理员复核。撤销限制时会重新核实当前版本，已删除的内容仅允许作者重新提交。</p>
+    <p>申诉须由其他管理员复核。撤销限制或删除时会重新核实当前版本并恢复公开；限制或删除一条举报时，同一内容其他待处理的举报会按同一结果结案。</p>
     <a-alert v-if="error" :message="error" type="error" show-icon />
     <p v-if="loading" role="status">正在加载…</p>
     <div v-else class="columns">

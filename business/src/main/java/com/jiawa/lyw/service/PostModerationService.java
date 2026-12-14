@@ -97,7 +97,7 @@ public class PostModerationService implements ModerationTarget {
                 && !history.wasApproved(reviewed.candidate().id())) return;
         var existing = postMapper.selectByPrimaryKey(id);
         if (action == ModerationReviewService.Action.APPROVE && existing == null) {
-            if (reviewed.state() == ModerationReviewService.State.RESTRICTED
+            if (reviewed.state().withdrawn()
                     && (history == null || history.wasApproved(reviewed.candidate().id())))
                 throw new IllegalStateException("已发布帖子不存在或历史不可用");
             try { posts.saveApproved(req, actor, id); }
@@ -114,7 +114,10 @@ public class PostModerationService implements ModerationTarget {
             case RESTRICT -> PostStatusEnum.GRASS.getCode();
             case DELETE -> PostStatusEnum.DELETE.getCode();
         };
-        if (postMapperCust.moderateExactPost(id, actor, status, PostStatusEnum.OPEN.getCode(), PostStatusEnum.GRASS.getCode(), req.getTitle(), req.getContent()) != 1)
+        // 恢复已删除帖子时只接受删除状态，避免把作者自行删除前的其他状态一并改写。
+        String hidden = reviewed.state() == ModerationReviewService.State.DELETED ? PostStatusEnum.DELETE.getCode() : PostStatusEnum.GRASS.getCode();
+        String live = reviewed.state() == ModerationReviewService.State.DELETED ? hidden : PostStatusEnum.OPEN.getCode();
+        if (postMapperCust.moderateExactPost(id, actor, status, live, hidden, req.getTitle(), req.getContent()) != 1)
             throw new IllegalStateException("帖子已变更或不存在");
         if (action != ModerationReviewService.Action.APPROVE) events.publishEvent(new PublicPostDeleted(id));
     }

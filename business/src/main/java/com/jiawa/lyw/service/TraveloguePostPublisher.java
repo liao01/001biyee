@@ -50,9 +50,10 @@ public class TraveloguePostPublisher {
 
     public void validateCategory(String category) { categories.requireEnabled(category); }
 
-    public void restore(long actor, long postId, String category, String title, String content) {
+    public void restore(long actor, long postId, String category, String title, String content, boolean deleted) {
+        String hidden = deleted ? PostStatusEnum.DELETE.getCode() : PostStatusEnum.GRASS.getCode();
         if (customPosts == null || customPosts.restoreExactTravelogue(postId, actor, title, content, category,
-                PostStatusEnum.OPEN.getCode(), PostStatusEnum.GRASS.getCode()) != 1)
+                PostStatusEnum.OPEN.getCode(), hidden) != 1)
             throw new IllegalStateException("公开游记已变更或不存在");
     }
 

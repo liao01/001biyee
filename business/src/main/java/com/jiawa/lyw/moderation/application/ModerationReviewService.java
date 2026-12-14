@@ -17,6 +17,9 @@ public class ModerationReviewService {
         State(String label) { this.label = label; }
         public String label() { return label; }
 
+        /** 曾公开、后被限制或删除；对它的批准就是恢复原内容。删除只能经申诉复核恢复。 */
+        public boolean withdrawn() { return this == RESTRICTED || this == DELETED; }
+
         public boolean allows(Action action) {
             return switch (action) {
                 case APPROVE -> this == PENDING || this == RESTRICTED;
@@ -69,12 +72,26 @@ public class ModerationReviewService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void decide(long adminId, UUID commandId, UUID caseId, Action action, String reason) {
+        decide(adminId, commandId, caseId, action, reason, false);
+    }
+
+    /**
+     * 申诉复核撤销删除时恢复内容。只允许从已删除状态批准，一般审核不能用它绕过删除。
+     * 来源模块收到的仍是 APPROVE 授权，按候选当前状态 DELETED 执行恢复。
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void restoreDeleted(long adminId, UUID commandId, UUID caseId, String reason) {
+        decide(adminId, commandId, caseId, Action.APPROVE, reason, true);
+    }
+
+    private void decide(long adminId, UUID commandId, UUID caseId, Action action, String reason, boolean restoringDeletion) {
         if (adminId <= 0 || commandId == null || caseId == null || action == null || reason == null || reason.isBlank() || reason.length() > 500)
             throw new IllegalArgumentException("审核决定无效");
         if (isReplay(adminId, commandId, caseId, action, reason)) return;
         var candidate = repository.lock(caseId).orElseThrow(() -> new IllegalArgumentException("审核候选不存在"));
         if (isReplay(adminId, commandId, caseId, action, reason)) return;
-        if (!candidate.candidate().id().equals(caseId) || !candidate.state().allows(action)
+        boolean allowed = restoringDeletion ? candidate.state() == State.DELETED : candidate.state().allows(action);
+        if (!candidate.candidate().id().equals(caseId) || !allowed
                 || repository.pendingAppeal(caseId))
             throw new IllegalStateException("审核候选已处理");
         disposition.apply(candidate, action, ModerationPermit.issue(candidate, action));

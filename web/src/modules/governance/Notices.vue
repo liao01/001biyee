@@ -1,7 +1,7 @@
 <template>
   <main class="travel-page notices">
     <h1>举报与申诉</h1>
-    <p>这里显示举报处理结果、与你相关的内容处置和申诉复核结果。删除决定撤销后可重新提交内容，原文不会自动恢复。</p>
+    <p>这里显示举报处理结果、与你相关的内容处置和申诉复核结果。申诉复核撤销限制或删除后，内容会恢复公开。</p>
     <p role="status" v-if="message">{{ message }}</p>
     <p v-if="loading" role="status">正在加载…</p>
     <p v-else-if="error" role="alert">加载失败，请重试。</p>

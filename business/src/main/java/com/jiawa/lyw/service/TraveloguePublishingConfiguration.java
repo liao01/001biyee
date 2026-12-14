@@ -21,8 +21,8 @@ public class TraveloguePublishingConfiguration {
                 return publisher.publish(actor, category, title, content);
             }
             public void validateCategory(String category) { publisher.validateCategory(category); }
-            public void restore(long actor, long postId, String category, String title, String content) {
-                publisher.restore(actor, postId, category, title, content);
+            public void restore(long actor, long postId, String category, String title, String content, boolean deleted) {
+                publisher.restore(actor, postId, category, title, content, deleted);
             }
             public void moderate(long actor, long postId, String title, String content, ModerationReviewService.Action action) {
                 publisher.moderate(actor, postId, title, content, action);

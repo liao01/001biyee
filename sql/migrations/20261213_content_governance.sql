@@ -4,12 +4,12 @@ SET @request_valid = (SELECT COUNT(*) FROM information_schema.tables WHERE table
   AND table_name='content_governance_request' AND engine='InnoDB' AND table_collation='utf8mb4_unicode_ci')
   AND (SELECT GROUP_CONCAT(CONCAT_WS(':',column_name,column_type,is_nullable,COALESCE(collation_name,'-')) ORDER BY ordinal_position)
        FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='content_governance_request'
-       AND column_default IS NULL AND extra='') = 'command_id:char(36):NO:ascii_bin,case_id:char(36):NO:ascii_bin,reporter_id:bigint:YES:-,appealed_command_id:char(36):YES:ascii_bin,public_ref:varchar(64):NO:ascii_bin,reason:varchar(500):NO:utf8mb4_unicode_ci,created_at:datetime(3):NO:-'
-  AND (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='content_governance_request')=7
+       AND column_default IS NULL AND extra='') = 'command_id:char(36):NO:ascii_bin,case_id:char(36):NO:ascii_bin,reporter_id:bigint:YES:-,appealed_command_id:char(36):YES:ascii_bin,public_ref:varchar(64):NO:ascii_bin,reason:varchar(500):NO:utf8mb4_unicode_ci,created_at:datetime(3):NO:-,public_round:int:NO:-'
+  AND (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='content_governance_request')=8
   AND (SELECT GROUP_CONCAT(CONCAT_WS(':',index_name,non_unique,cols) ORDER BY index_name SEPARATOR ';')
        FROM (SELECT index_name,non_unique,GROUP_CONCAT(IF(sub_part IS NULL AND is_visible='YES' AND collation='A',column_name,'?') ORDER BY seq_in_index) cols
              FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='content_governance_request' GROUP BY index_name,non_unique) s)
-       = 'idx_governance_case:1:case_id,created_at;idx_governance_reporter:1:reporter_id,created_at;idx_governance_request_queue:1:created_at,command_id;PRIMARY:0:command_id;uk_governance_appeal:0:appealed_command_id;uk_governance_report:0:case_id,reporter_id'
+       = 'idx_governance_case:1:case_id,created_at;idx_governance_reporter:1:reporter_id,created_at;idx_governance_request_queue:1:created_at,command_id;PRIMARY:0:command_id;uk_governance_appeal:0:appealed_command_id;uk_governance_report:0:case_id,reporter_id,public_round'
   AND (SELECT GROUP_CONCAT(CONCAT_WS(':',k.column_name,k.referenced_table_name,k.referenced_column_name) ORDER BY k.constraint_name)
        FROM information_schema.key_column_usage k JOIN information_schema.referential_constraints r
        ON r.constraint_schema=k.table_schema AND r.constraint_name=k.constraint_name AND r.table_name=k.table_name
@@ -56,8 +56,9 @@ CREATE TABLE IF NOT EXISTS content_governance_request (
   public_ref varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   reason varchar(500) NOT NULL,
   created_at datetime(3) NOT NULL,
+  public_round int NOT NULL COMMENT '提交时内容的公开轮次；内容恢复公开后同一会员可再举报一次',
   PRIMARY KEY (command_id),
-  UNIQUE INDEX uk_governance_report (case_id, reporter_id),
+  UNIQUE INDEX uk_governance_report (case_id, reporter_id, public_round),
   UNIQUE INDEX uk_governance_appeal (appealed_command_id),
   INDEX idx_governance_request_queue (created_at, command_id),
   INDEX idx_governance_reporter (reporter_id, created_at),

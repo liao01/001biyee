@@ -155,13 +155,18 @@ public class DefaultItineraryApplicationService implements
     public boolean supports(Surface surface) { return surface == Surface.ITINERARY; }
 
     @Override
-    public Evidence lockPublic(Surface surface, String publicId) {
+    public Evidence readPublic(Surface surface, String publicId) { return publicEvidence(publicId, false); }
+
+    @Override
+    public Evidence lockPublic(Surface surface, String publicId) { return publicEvidence(publicId, true); }
+
+    private Evidence publicEvidence(String publicId, boolean lock) {
         UUID id = UUID.fromString(publicId);
         var command = repository.findCommand(id).filter(c -> CHANGE_PUBLICATION_OPERATION.equals(c.operation())
                 && c.resultItineraryId()!=null && c.resultVersion()!=null).orElseThrow(IllegalStateException::new);
         long itinerary = command.resultItineraryId();
-        repository.findSnapshotForUpdate(itinerary).orElseThrow(IllegalStateException::new);
-        var view = repository.findPublication(id,true).orElseThrow(IllegalStateException::new);
+        (lock ? repository.findSnapshotForUpdate(itinerary) : repository.findSnapshot(itinerary)).orElseThrow(IllegalStateException::new);
+        var view = repository.findPublication(id,lock).orElseThrow(IllegalStateException::new);
         if (!repository.findPublicationId(itinerary).filter(id::equals).isPresent()) throw new IllegalStateException();
         return new Evidence(kind(), Long.toString(itinerary),command.memberId(),command.resultVersion()-1,
                 view.plan().title(),encodeModeration(view.plan()),id,id.toString());
@@ -175,7 +180,7 @@ public class DefaultItineraryApplicationService implements
         var snapshot=repository.findSnapshotForUpdate(itinerary).orElseThrow(IllegalStateException::new);
         if (candidate.kind()!=kind() || !item.candidatePayload().equals(LEGACY+candidate.id()))
             throw new IllegalStateException();
-        if (item.state()==ModerationReviewService.State.RESTRICTED) {
+        if (item.state().withdrawn()) {
             if (action==ModerationReviewService.Action.DELETE) return;
             long changes=moderationHistory.itineraryTransitionsAfterFirstPublication(candidate.id());
             if (snapshot.ownerMemberId()!=candidate.authorId() || snapshot.version()!=item.sourceVersion()+1+changes
@@ -222,7 +227,7 @@ public class DefaultItineraryApplicationService implements
             var source = lockForOwnership(reviewed.candidate().authorId(), itineraryId);
             String hash = hashForItinerary(CHANGE_PUBLICATION_OPERATION, itineraryId, command);
             var prior = replayIfPresent(command.commandId(), reviewed.candidate().authorId(), CHANGE_PUBLICATION_OPERATION, hash);
-            boolean restoring = reviewed.state() == ModerationReviewService.State.RESTRICTED && prior != null;
+            boolean restoring = reviewed.state().withdrawn() && prior != null;
             if (restoring) {
                 if (moderationHistory == null || !moderationHistory.wasPublished(reviewed.candidate().id())
                         || prior.itineraryId() != itineraryId || prior.version() != Math.addExact(reviewed.sourceVersion(), 1)

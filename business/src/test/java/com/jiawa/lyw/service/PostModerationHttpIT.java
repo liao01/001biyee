@@ -121,6 +121,13 @@ class PostModerationHttpIT {
         review.decide(7, UUID.randomUUID(), restrictedBeforePublication.getCommandId(), ModerationReviewService.Action.DELETE, "测试删除");
         assertHistoricalList(restrictedBeforePublication.getCommandId(), ModerationReviewService.State.DELETED);
         assertReplayVisibility(mvc, restrictedBeforePublication, false);
+        // 常规审核不能批准已删除内容；只有申诉复核撤销删除时恢复原帖子。
+        assertThrows(IllegalStateException.class, () -> review.decide(7, UUID.randomUUID(), restrictedBeforePublication.getCommandId(), ModerationReviewService.Action.APPROVE, "常规审核不能恢复"));
+        review.restoreDeleted(7, UUID.randomUUID(), restrictedBeforePublication.getCommandId(), "申诉撤销删除");
+        assertEquals("APPROVED", jdbc.queryForObject("SELECT state FROM content_moderation_case WHERE id=?", String.class, restrictedBeforePublication.getCommandId().toString()));
+        assertEquals("1", jdbc.queryForObject("SELECT status FROM post WHERE id=?", String.class,
+                restrictedBeforePublication.getCommandId().getMostSignificantBits() & Long.MAX_VALUE));
+        assertReplayVisibility(mvc, restrictedBeforePublication, true);
 
         var collision = request(); posts.submit(collision);
         long collisionId = collision.getCommandId().getMostSignificantBits() & Long.MAX_VALUE;

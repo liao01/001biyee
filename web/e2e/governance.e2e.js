@@ -31,7 +31,7 @@ test.describe('关键旅程：举报与申诉', () => {
   test.skip(!reviewerToken || !appealReviewerToken, '需要由 scripts/run_browser_e2e.py 签发的一次性管理员令牌')
   test.skip(!demo.governance?.pendingReview, '本批演示数据的治理行程没有进入人工审核')
 
-  test('同行者举报公开行程，处置后作者申诉，另一名管理员复核撤销', async ({ browser, page }) => {
+  test('同行者举报公开行程，删除后作者申诉，另一名管理员复核恢复', async ({ browser, page }) => {
     const title = tripTitle(demo, 'governance')
     const publicPath = `/public-itineraries/${demo.governance.publicId}`
     const reviewer = await adminApi(reviewerToken)
@@ -51,8 +51,8 @@ test.describe('关键旅程：举报与申诉', () => {
     await page.getByRole('button', { name: '提交举报' }).click()
     await expect(page.getByRole('status').filter({ hasText: '已提交举报' })).toBeVisible()
 
-    // 3. 管理员处理举报并限制展示；匿名访客看不到内容。
-    await resolve(reviewer, await openRequest(reviewer, title, false), 'RESTRICT', '演示数据：核实后限制展示')
+    // 3. 管理员处理举报并删除公开版本；匿名访客看不到内容。
+    await resolve(reviewer, await openRequest(reviewer, title, false), 'DELETE', '演示数据：核实后删除公开版本')
     const visitor = await browser.newPage()
     await visitor.goto(publicPath)
     await expect(visitor.getByRole('heading', { level: 1, name: '公开行程' })).toBeVisible()
@@ -60,13 +60,13 @@ test.describe('关键旅程：举报与申诉', () => {
 
     // 4. 举报人收到处理结果。
     await page.goto('/notices')
-    await expect(page.getByText(`限制 · ${title}`)).toBeVisible()
+    await expect(page.getByText(`删除 · ${title}`)).toBeVisible()
 
     // 5. 作者在通知中看到处置并申诉。
     const author = await browser.newPage()
     await login(author, demo.accounts.owner)
     await author.goto('/notices')
-    const notice = author.locator('article').filter({ hasText: `限制 · ${title}` })
+    const notice = author.locator('article').filter({ hasText: `删除 · ${title}` })
     await expect(notice).toBeVisible()
     await notice.getByRole('button', { name: '申诉' }).click()
     await notice.getByLabel('申诉理由').fill('演示数据：内容为真实游记，没有广告')
@@ -77,11 +77,13 @@ test.describe('关键旅程：举报与申诉', () => {
     const appeal = await openRequest(reviewer, title, true)
     const evidence = await expectOk(await reviewer.get(`/lyw/admin/governance/requests/${appeal.id}`), 'appeal evidence')
     expect(evidence.content.options).toEqual([])
-    await resolve(appealReviewer, appeal, 'OVERTURN', '演示数据：复核后撤销限制')
+    await resolve(appealReviewer, appeal, 'OVERTURN', '演示数据：复核后撤销删除')
 
-    // 7. 作者收到复核结果，公开页恢复展示。
+    // 7. 作者和举报人都收到复核结果，公开页恢复展示。
     await author.goto('/notices')
     await expect(author.getByText(`撤销原决定 · ${title}`)).toBeVisible()
+    await page.goto('/notices')
+    await expect(page.getByText(`处置经申诉撤销 · ${title}`)).toBeVisible()
     await visitor.goto(publicPath)
     await expect(visitor.getByText(title)).toBeVisible()
 

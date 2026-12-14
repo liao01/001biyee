@@ -32,8 +32,8 @@ class GovernanceReportLimitTests {
 
     GovernanceReportLimitTests() {
         when(source.supports(any())).thenReturn(true);
-        // 越过上限检查后由来源模块锁定公开内容；这里让它以冲突结束，只验证是否走到这一步。
-        when(source.lockPublic(any(), anyString())).thenThrow(new IllegalStateException("stop after limit check"));
+        // 越过上限检查后由来源模块读取公开内容；这里让它以冲突结束，只验证是否走到这一步。
+        when(source.readPublic(any(), anyString())).thenThrow(new IllegalStateException("stop after limit check"));
     }
 
     @Test
@@ -44,7 +44,7 @@ class GovernanceReportLimitTests {
 
         assertThrows(GovernanceService.ReportLimitExceeded.class,
                 () -> service.report(MEMBER, command, ReportSource.Surface.POST, "7", "垃圾广告"));
-        verify(source, never()).lockPublic(any(), anyString());
+        verify(source, never()).readPublic(any(), anyString());
         verify(store, never()).insert(any());
     }
 
@@ -56,14 +56,14 @@ class GovernanceReportLimitTests {
 
         assertThrows(IllegalStateException.class,
                 () -> service.report(MEMBER, command, ReportSource.Surface.POST, "7", "垃圾广告"));
-        verify(source).lockPublic(ReportSource.Surface.POST, "7");
+        verify(source).readPublic(ReportSource.Surface.POST, "7");
     }
 
     @Test
     void replayingAnAcceptedReportIsNotCountedAgainstTheLimit() {
         UUID command = UUID.randomUUID();
         when(store.request(command, false)).thenReturn(Optional.of(new GovernanceService.Request(
-                command, UUID.randomUUID(), MEMBER, null, "POST/7", "垃圾广告", NOW.minusSeconds(60))));
+                command, UUID.randomUUID(), MEMBER, null, "POST/7", "垃圾广告", NOW.minusSeconds(60), 0)));
 
         service.report(MEMBER, command, ReportSource.Surface.POST, "7", "垃圾广告");
 

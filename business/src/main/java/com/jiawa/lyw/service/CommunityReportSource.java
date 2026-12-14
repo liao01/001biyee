@@ -39,22 +39,28 @@ public class CommunityReportSource implements ReportSource {
 
     public boolean supports(Surface surface) { return surface == Surface.POST || surface == Surface.COMMENT; }
 
-    private Post lockPost(long id) {
-        return jdbc.query("SELECT user_id,title,content,category_code,status FROM post WHERE id=? FOR UPDATE",
+    private Post lockPost(long id) { return post(id, true); }
+
+    private Post post(long id, boolean lock) {
+        return jdbc.query("SELECT user_id,title,content,category_code,status FROM post WHERE id=?" + (lock ? " FOR UPDATE" : ""),
                 (r,n)->new Post(r.getLong(1),Objects.toString(r.getString(2),""),r.getString(3),r.getString(4),r.getString(5)),
                 id).stream().findFirst().orElseThrow(IllegalStateException::new);
     }
 
-    private List<String> paths(long id) {
-        return jdbc.query("SELECT image_url FROM post_image WHERE post_id=? ORDER BY seq,id FOR UPDATE",
+    private List<String> paths(long id) { return paths(id, true); }
+
+    private List<String> paths(long id, boolean lock) {
+        return jdbc.query("SELECT image_url FROM post_image WHERE post_id=? ORDER BY seq,id" + (lock ? " FOR UPDATE" : ""),
                 (r,n)->Objects.toString(r.getString(1),""),id);
     }
 
-    private Evidence comment(long id, boolean requireVisible) {
+    private Evidence comment(long id, boolean requireVisible) { return comment(id, requireVisible, true); }
+
+    private Evidence comment(long id, boolean requireVisible, boolean lock) {
         var parent = jdbc.query("SELECT post_id FROM comment WHERE id=?", (r,n)->r.getLong(1),id)
                 .stream().findFirst().orElseThrow(IllegalStateException::new);
-        if (!PostStatusEnum.OPEN.getCode().equals(lockPost(parent).status())) throw new IllegalStateException();
-        var result = jdbc.query("SELECT user_id,content,moderation_version FROM comment WHERE id=? AND post_id=? FOR UPDATE",
+        if (!PostStatusEnum.OPEN.getCode().equals(post(parent, lock).status())) throw new IllegalStateException();
+        var result = jdbc.query("SELECT user_id,content,moderation_version FROM comment WHERE id=? AND post_id=?" + (lock ? " FOR UPDATE" : ""),
                 (r,n)->new Evidence(ContentRiskService.Kind.COMMENT,Long.toString(id),r.getLong(1),r.getLong(3),
                         "评论",r.getString(2),null,parent.toString()), id,parent).stream().findFirst().orElseThrow(IllegalStateException::new);
         if (requireVisible && !visibility.hiddenComments(Map.of(result.target(),
@@ -63,16 +69,20 @@ public class CommunityReportSource implements ReportSource {
         return result;
     }
 
-    public Evidence lockPublic(Surface surface, String publicId) {
+    public Evidence readPublic(Surface surface, String publicId) { return publicEvidence(surface, publicId, false); }
+
+    public Evidence lockPublic(Surface surface, String publicId) { return publicEvidence(surface, publicId, true); }
+
+    private Evidence publicEvidence(Surface surface, String publicId, boolean lock) {
         long id = Long.parseLong(publicId);
-        if (surface==Surface.COMMENT) return comment(id,true);
-        var post = lockPost(id);
+        if (surface==Surface.COMMENT) return comment(id,true,lock);
+        var post = post(id, lock);
         if (!PostStatusEnum.OPEN.getCode().equals(post.status())) throw new IllegalStateException("帖子不可见");
         UUID command = links.getObject().findByPost(id).orElse(null);
         var kind = command==null ? ContentRiskService.Kind.POST : ContentRiskService.Kind.TRAVELOGUE;
         try {
             return new Evidence(kind,publicId,post.author(),0,post.title(),text(post),command,
-                    json.writeValueAsString(new LegacyPost(post.category(),paths(id))));
+                    json.writeValueAsString(new LegacyPost(post.category(),paths(id, lock))));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException(); }
     }
 
@@ -97,8 +107,11 @@ public class CommunityReportSource implements ReportSource {
             return; // The common visibility projection hides this exact version.
         }
         var current = lockPost(id);
-        String expected = entry.state()==ModerationReviewService.State.RESTRICTED ?
-                PostStatusEnum.GRASS.getCode() : PostStatusEnum.OPEN.getCode();
+        String expected = switch (entry.state()) {
+            case RESTRICTED -> PostStatusEnum.GRASS.getCode();
+            case DELETED -> PostStatusEnum.DELETE.getCode();
+            default -> PostStatusEnum.OPEN.getCode();
+        };
         if (!expected.equals(current.status()) || candidate.authorId()!=current.author() || !candidate.title().equals(current.title())
                 || !candidate.content().equals(text(current)) || !legacyPost(entry).equals(new LegacyPost(current.category(),paths(id))))
             throw new IllegalStateException("公开内容已变化");

@@ -124,6 +124,7 @@ class GovernanceHttpIT {
         var restore=Map.of("commandId",UUID.randomUUID(),"outcome","OVERTURN","reason","测试数据-撤销");
         send(queue+"/"+appeal+"/resolution",restore,409);
         admin(8);
+        now=now.plusSeconds(60);
         send(queue+"/"+appeal+"/resolution",restore,204);
         assertTrue(visibility.hiddenComments(revision).isEmpty());
         mvc.perform(get(queue+"/"+report)).andExpect(jsonPath("$.content.timeline.length()").value(7))
@@ -131,19 +132,49 @@ class GovernanceHttpIT {
                 .andExpect(jsonPath("$.content.timeline[2].commandId").value(decision.toString()))
                 .andExpect(jsonPath("$.content.timeline[4].commandId").value(appeal.toString()));
 
+        // 举报人在处置撤销后收到通知；评论恢复公开后进入新的公开轮次，可以再举报一次。
+        member(31);
+        mvc.perform(get(inbox)).andExpect(jsonPath("$.content[0].outcome").value("处置经申诉撤销"));
+        send(reports, Map.of("commandId", UUID.randomUUID(), "commentId", "301", "reason", "测试数据-恢复后再举报"), 204);
+        send(reports, Map.of("commandId", UUID.randomUUID(), "commentId", "301", "reason", "测试数据-同一轮次重复"), 409);
+
+        // 两名会员举报同一帖子：删除一条举报时，另一条按同一结果自动结案。
         member(32);
         UUID postReport=UUID.randomUUID();
         send(reports, Map.of("commandId",postReport,"postId","300","reason","测试数据-帖子举报"),204);
+        member(31);
+        UUID siblingReport=UUID.randomUUID();
+        send(reports, Map.of("commandId",siblingReport,"postId","300","reason","测试数据-另一名举报人"),204);
         admin(7);
+        now=now.plusSeconds(60); // 通知按时间倒序，推进时钟区分先后
         var deletion=UUID.randomUUID();
-        send(queue+"/"+postReport+"/resolution",Map.of("commandId",deletion,"outcome","DELETE","reason","测试数据-删除"),204);
+        var deleteBody=Map.of("commandId",deletion,"outcome","DELETE","reason","测试数据-删除");
+        send(queue+"/"+postReport+"/resolution",deleteBody,204);
+        send(queue+"/"+postReport+"/resolution",deleteBody,204);
+        assertEquals("2", jdbc.queryForObject("SELECT status FROM post WHERE id=300", String.class));
+        mvc.perform(get(queue+"/"+siblingReport)).andExpect(jsonPath("$.content.options").isEmpty());
+        send(queue+"/"+siblingReport+"/resolution",Map.of("commandId",UUID.randomUUID(),"outcome","DISMISS","reason","已结案"),409);
+        member(31);
+        mvc.perform(get(inbox)).andExpect(jsonPath("$.content[0].outcome").value("删除"));
+        var postCase=governance.evidence(postReport,7).caseId();
+        assertThrows(IllegalStateException.class,()->review.decide(7,UUID.randomUUID(),postCase,
+                ModerationReviewService.Action.APPROVE,"常规审核不能恢复已删除内容"));
+
+        // 撤销删除恢复原帖子，两名举报人都收到撤销通知，并可在新的公开轮次再举报一次。
         var removedAppeal=UUID.randomUUID();
         member(30);
         send("/web/governance/decisions/"+deletion+"/appeals",Map.of("commandId",removedAppeal,"reason","测试数据-申诉删除"),204);
         admin(8);
-        send(queue+"/"+removedAppeal+"/resolution",Map.of("commandId",UUID.randomUUID(),"outcome","OVERTURN","reason","测试数据-允许重新提交"),204);
+        now=now.plusSeconds(60);
+        send(queue+"/"+removedAppeal+"/resolution",Map.of("commandId",UUID.randomUUID(),"outcome","OVERTURN","reason","测试数据-恢复帖子"),204);
+        assertEquals("1", jdbc.queryForObject("SELECT status FROM post WHERE id=300", String.class));
+        for (long reporter : new long[]{31, 32}) {
+            member(reporter);
+            mvc.perform(get(inbox)).andExpect(jsonPath("$.content[0].outcome").value("处置经申诉撤销"));
+        }
         member(32);
-        send(reports, Map.of("commandId",UUID.randomUUID(),"postId","300","reason","删除后不能举报"),409);
+        send(reports, Map.of("commandId",UUID.randomUUID(),"postId","300","reason","测试数据-恢复后再举报"),204);
+        send(reports, Map.of("commandId",UUID.randomUUID(),"postId","300","reason","测试数据-同一轮次重复"),409);
         jdbc.update("INSERT INTO post(id,user_id,title,content,status) VALUES(302,30,'测试数据-过期','测试数据-正文','1')");
         UUID expiryReport=UUID.randomUUID();
         send(reports, Map.of("commandId",expiryReport,"postId","302","reason","测试数据-期限"),204);

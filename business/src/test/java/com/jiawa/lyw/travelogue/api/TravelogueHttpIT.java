@@ -220,6 +220,13 @@ class TravelogueHttpIT {
         owner.perform(get("/web/itineraries/100/travelogues/"+nextId)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.postId").value(Long.toString(reviewedPost)))
                 .andExpect(jsonPath("$.content.publiclyVisible").value(true));
+        // 删除公开游记后，常规审核不能恢复；申诉复核撤销删除时恢复原游记。
+        moderation.decide(7, java.util.UUID.randomUUID(), caseId, ModerationReviewService.Action.DELETE, "测试数据-删除");
+        assertEquals("2",jdbc.queryForObject("SELECT status FROM post WHERE id=?",String.class,reviewedPost));
+        assertThrows(RuntimeException.class, () -> moderation.decide(7,java.util.UUID.randomUUID(),caseId,ModerationReviewService.Action.APPROVE,"测试数据-常规审核不能恢复"));
+        moderation.restoreDeleted(7, java.util.UUID.randomUUID(), caseId, "测试数据-申诉撤销删除");
+        assertEquals("1",jdbc.queryForObject("SELECT status FROM post WHERE id=?",String.class,reviewedPost));
+        assertEquals(1,publicPosts.find(List.of(reviewedPost)).size());
         moderation.decide(7, java.util.UUID.randomUUID(), caseId, ModerationReviewService.Action.RESTRICT, "测试数据-再次限制");
         String originalContent=jdbc.queryForObject("SELECT content FROM post WHERE id=?",String.class,reviewedPost);
         jdbc.update("UPDATE post SET content=? WHERE id=?", "测试数据-已修改", reviewedPost);
