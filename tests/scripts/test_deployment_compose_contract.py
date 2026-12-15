@@ -91,6 +91,17 @@ class DeploymentComposeContractTests(unittest.TestCase):
         self.assertIn("-Xmx512m", search["environment"]["OPENSEARCH_JAVA_OPTS"])
         self.assertNotIn("lyw-opensearch", services["lyw-backend"].get("depends_on", {}))
 
+    def test_every_service_rotates_its_container_log(self):
+        # 2026-12：lyw-mongo 崩溃重启写出 7GB 未轮转日志，写满 40GB 系统盘并拖垮所有容器。
+        model = self.load_compose_model("search")
+        for name, service in model["services"].items():
+            with self.subTest(service=name):
+                logging = service.get("logging", {})
+                self.assertEqual("json-file", logging.get("driver"))
+                options = logging.get("options", {})
+                self.assertEqual("10m", options.get("max-size"))
+                self.assertEqual("3", options.get("max-file"))
+
     def test_production_only_exposes_safe_actuator_endpoints(self):
         properties = PRODUCTION_PROPERTIES.read_text(encoding="utf-8")
         self.assertIn("management.endpoints.web.exposure.include=health,info,prometheus", properties)
