@@ -40,10 +40,7 @@ public class SpringMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns("/admin/**")
                 .excludePathPatterns(
                         "/admin/kaptcha/image-code/*",
-                        "/admin/member/**",
-                        "/admin/report/**",
-                        "/admin/location/**"
-
+                        "/admin/member/login"
                 );
 
 

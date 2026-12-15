@@ -109,7 +109,7 @@ class PostServiceCategoryTests {
         req.setTitle("城市散步");
         req.setContent("从老街走到江边。");
         PostReq.PostImage image = new PostReq.PostImage();
-        image.setImageUrl("");
+        image.setImageUrl(PostImageInputTests.png());
         image.setSeq(1);
         req.setImages(List.of(image));
         req.setTags(null);
