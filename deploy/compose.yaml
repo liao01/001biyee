@@ -1,9 +1,18 @@
 name: lyw
 
+# 所有容器日志都有上限：单文件 10MB，保留 3 个（每个服务最多约 30MB）。
+# 2026-12 曾因 lyw-mongo 崩溃日志无上限写满系统盘。
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   lyw-mysql:
     image: mysql:8.4.6
     container_name: lyw-mysql
+    logging: *default-logging
     restart: unless-stopped
     mem_limit: 384m
     env_file: ${LYW_RUNTIME_ENV_FILE:-/opt/lyw/secrets/runtime.env}
@@ -21,6 +30,7 @@ services:
   lyw-mongo:
     image: mongo:7.0.23
     container_name: lyw-mongo
+    logging: *default-logging
     restart: unless-stopped
     mem_limit: 384m
     command: ["mongod", "--wiredTigerCacheSizeGB", "0.25", "--bind_ip_all"]
@@ -38,6 +48,7 @@ services:
   lyw-redis:
     image: redis:7.4.5-alpine
     container_name: lyw-redis
+    logging: *default-logging
     restart: unless-stopped
     mem_limit: 96m
     env_file: ${LYW_RUNTIME_ENV_FILE:-/opt/lyw/secrets/runtime.env}
@@ -56,6 +67,7 @@ services:
   lyw-opensearch:
     image: opensearchproject/opensearch:2.19.4
     container_name: lyw-opensearch
+    logging: *default-logging
     profiles: ["search"]
     restart: unless-stopped
     mem_limit: 1g
@@ -79,6 +91,7 @@ services:
   lyw-storage-init:
     image: lyw-backend:${RELEASE_ID:-current}
     container_name: lyw-storage-init
+    logging: *default-logging
     user: "0:0"
     entrypoint: ["/bin/sh", "-c"]
     command: ["mkdir -p /data/uploads && chown -R app:app /data/uploads"]
@@ -93,6 +106,7 @@ services:
       dockerfile: deploy/backend/Dockerfile
     image: lyw-backend:${RELEASE_ID:-current}
     container_name: lyw-backend
+    logging: *default-logging
     restart: unless-stopped
     mem_limit: 512m
     env_file: ${LYW_RUNTIME_ENV_FILE:-/opt/lyw/secrets/runtime.env}
@@ -123,6 +137,7 @@ services:
       dockerfile: deploy/frontend/Dockerfile
     image: lyw-frontend:${RELEASE_ID:-current}
     container_name: lyw-frontend
+    logging: *default-logging
     restart: unless-stopped
     mem_limit: 64m
     env_file: ${LYW_RUNTIME_ENV_FILE:-/opt/lyw/secrets/runtime.env}
@@ -140,6 +155,7 @@ services:
   lyw-prometheus:
     image: prom/prometheus:v2.55.1
     container_name: lyw-prometheus
+    logging: *default-logging
     restart: unless-stopped
     mem_limit: 128m
     command:
