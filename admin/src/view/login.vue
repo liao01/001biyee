@@ -81,6 +81,7 @@ import axios from "axios";
 import { message } from "ant-design-vue";
 import store from "../store/index.js";
 import { BASE_URL } from "../utils/baseUrl.js";
+import { appPath } from "../utils/appPath.js";
 
 const loginUser = ref({
   loginName: '',
@@ -100,7 +101,7 @@ const login = () => {
       message.success("登录成功")
       store.commit("setMember", data.content)
       // 页面跳转
-      window.location.href = '/home'
+      window.location.href = appPath('/home')
     } else {
       message.error(data.message)
       loadImageCode()
