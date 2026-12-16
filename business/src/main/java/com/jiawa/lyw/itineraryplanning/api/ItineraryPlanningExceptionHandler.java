@@ -51,6 +51,10 @@ public class ItineraryPlanningExceptionHandler {
             ItineraryException exception
     ) {
         return switch (exception.error()) {
+            // 他人行程与不存在的行程返回同一结果，与行程模块的 404 保持一致，不暴露行程是否存在。
+            case ITINERARY_NOT_FOUND -> failure(
+                    404, PlanningError.PLANNING_NOT_FOUND, "规划请求不存在"
+            );
             case VERSION_CONFLICT -> failure(
                     409, PlanningError.PROPOSAL_EXPIRED, "行程已变化，请重新生成建议"
             );

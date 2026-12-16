@@ -2,7 +2,8 @@
 
 供 CI 的 browser-e2e 任务使用，也可在本机复现。后端只读取仓库中的
 ``application.properties.example``，所有类密钥取值在每次运行时随机生成，
-所有外部服务指向不可达的本机端口，因此不需要也不会使用任何真实凭据。
+外部服务指向不可达的本机端口，AI 规划与 AI 游记指向本进程内启动的回环 Dify 替身
+（``scripts/e2e_dify_stub.py``），因此不需要也不会使用任何真实凭据。
 数据库与 Redis 由调用方提供，且必须是回环地址上的一次性实例。
 """
 
@@ -23,6 +24,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 from scripts import seed_demo_data
+from scripts.e2e_dify_stub import DifyStub
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_CONFIG = PROJECT_ROOT / "business/src/main/resources/application.properties.example"
@@ -70,6 +72,20 @@ def backend_environment(base: dict, work_dir: Path, db_url: str, redis_host: str
     for name in ("DISCOVERY_ENABLED", "MODERATION_PROVIDER_URL", "BOOKING_REFERENCE_PROVIDER_BASE_URL", "DIFY_TRAVELOGUE_BASE_URL"):
         env.pop(name, None)
     env.pop("SPRING_PROFILES_ACTIVE", None)
+    return env
+
+
+def use_dify_stub(env: dict, base_url: str) -> dict:
+    """把 AI 规划与 AI 游记指向本机 Dify 替身；替身只接受本次随机生成的 API Key。"""
+    if not base_url.startswith("http://127.0.0.1:"):
+        raise SystemExit("the Dify stub must listen on loopback")
+    env = dict(env)
+    env.update({
+        "DIFY_ITINERARY_BASE_URL": base_url,
+        "DIFY_TRAVELOGUE_BASE_URL": base_url,
+        "DIFY_TRAVELOGUE_API_KEY": env["DIFY_ITINERARY_API_KEY"],
+        "DIFY_TRAVELOGUE_USER_HASH_KEY": secrets.token_urlsafe(24),
+    })
     return env
 
 
@@ -154,7 +170,8 @@ def main(argv=None) -> int:
     java = shutil.which("java") or "java"
     npm = shutil.which("npm") or "npm"
 
-    with open(log_path, "w", encoding="utf-8") as log:
+    with DifyStub(env["DIFY_ITINERARY_API_KEY"]) as dify, open(log_path, "w", encoding="utf-8") as log:
+        env = use_dify_stub(env, dify.base_url)
         backend = subprocess.Popen(
             # 只读取复制出来的示例配置，忽略构建时可能打入 jar 的本地配置。
             [java, "-jar", str(jar), f"--spring.config.location=file:{config.as_posix()}"],
@@ -169,7 +186,8 @@ def main(argv=None) -> int:
             tokens = create_admins(args.db_url, env, label)
             e2e_env = dict(os.environ, E2E_DEMO_FILE=str(args.work_dir / f"demo-{label}.json"),
                            E2E_API_URL="http://127.0.0.1:8080", E2E_ADMIN_TOKEN=tokens["reviewer"],
-                           E2E_APPEAL_REVIEWER_TOKEN=tokens["appeal_reviewer"])
+                           E2E_APPEAL_REVIEWER_TOKEN=tokens["appeal_reviewer"],
+                           E2E_MAIL_CAPTURE_DIR=str(args.work_dir / "mail"))
             return subprocess.run([npm, "run", "test:e2e"], cwd=PROJECT_ROOT / "web", env=e2e_env, check=False).returncode
         finally:
             backend.terminate()

@@ -88,6 +88,38 @@ describe('AI 行程规划面板', () => {
     expect(wrapper.get('[role="status"]').text()).toContain('需求已保存')
   })
 
+  it('没有选择偏好时在本地提示，不发送保存请求', async () => {
+    const api = {
+      getRequest: vi.fn().mockRejectedValue(missingPlanning),
+      saveRequest: vi.fn(),
+      generate: vi.fn(),
+    }
+    const wrapper = await mountPanel(api)
+    await wrapper.get('button[aria-label="生成 AI 行程建议"]').trigger('click')
+    await flushPromises()
+
+    expect(api.saveRequest).not.toHaveBeenCalled()
+    expect(api.generate).not.toHaveBeenCalled()
+    expect(wrapper.get('[role="alert"]').text()).toContain('请至少选择一项偏好')
+  })
+
+  it('后端判定需求无效时给出可操作的提示，而不是网络错误', async () => {
+    const invalid = Object.assign(new Error('invalid'), { errorCode: 'INVALID_REQUEST' })
+    const api = {
+      getRequest: vi.fn().mockRejectedValue(missingPlanning),
+      saveRequest: vi.fn().mockRejectedValue(invalid),
+    }
+    const wrapper = await mountPanel(api)
+    await wrapper.get('#planning-preference-CULTURE').setValue(true)
+    await wrapper.get('form[aria-label="AI 行程规划需求"]').trigger('submit')
+    await flushPromises()
+
+    expect(api.saveRequest).toHaveBeenCalled()
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain('需求未通过校验')
+    expect(alert).not.toContain('网络')
+  })
+
   it('显示生成中和可恢复失败，不把供应商细节展示给用户', async () => {
     const pending = deferred()
     const api = {

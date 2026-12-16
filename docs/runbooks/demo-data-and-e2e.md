@@ -9,6 +9,7 @@
 | 邮件捕获网关 | `business/.../identity/infrastructure/CapturingIdentityMailGateway.java` | 设置 `app.identity.mail-capture-dir` 后，把验证与重置链接写成本地 JSON 文件，替代真实发信；`prod` profile 拒绝启动 |
 | 演示数据生成器 | `scripts/seed_demo_data.py` | 只通过正式 HTTP 接口注册、验证、建行程、邀请、记账、记录到访、发布；只接受回环地址 |
 | 浏览器旅程 | `web/e2e/*.e2e.js`、`web/playwright.config.js` | 读取生成器结果文件，用浏览器验证关键旅程 |
+| Dify 替身 | `scripts/e2e_dify_stub.py` | 只由 `scripts/run_browser_e2e.py` 在 `127.0.0.1` 随机端口启动，按 Dify Workflow 接口返回固定的规划建议和游记草稿，不调用任何模型 |
 
 生成器不直接写数据库，验证邮箱也走正式的 `verify-email` 接口，只是令牌从捕获目录读取。
 
@@ -27,7 +28,7 @@
 两处依赖外部服务的环节不在生成器里完成：
 
 - **公开审核**：本机没有配置内容安全服务时，公开请求进入人工审核（结果文件中 `pendingReview: true`），同行者复制公开行程一步会跳过。需要演示公开与复制时，在管理端审核队列中通过后再操作。
-- **AI 游记生成与 AI 规划**：需要 Dify。已完成的行程已经满足生成游记的条件，可在配置 AI 后现场演示。
+- **AI 游记生成与 AI 规划**：真实生成需要 Dify。`scripts/run_browser_e2e.py` 用本机 Dify 替身覆盖这两段旅程（见下文）；手动启动后端时没有替身，需要在配置 AI 后现场演示。
 
 ## 运行步骤
 
@@ -86,9 +87,16 @@
 | 计划与实际、游记入口 | 已完成的行程显示计划路线与实际路线，游记面板可以选择实际到访（不触发 AI 生成） |
 | 共享行程与协作权限 | 同行者在“共享给我的行程”分组中看到共享行程及其权限，可以打开；打不开负责人的其他行程 |
 | 公开审核 | 待审核的公开行程不对匿名访客展示 |
+| 邮箱认证 | 新用户在登录弹窗注册，从捕获的验证邮件打开链接完成验证，登录后刷新会话保持 |
+| AI 规划（替身） | 负责人保存规划需求（至少选一项偏好）、生成建议、查看差异，确认前行程不变，确认后建议写入行程并在刷新后保留 |
+| AI 游记（替身） | 已完成行程的负责人选择实际到访、填写可公开描述、生成草稿、确认发布；本机没有内容安全服务，进入人工审核 |
+| 公开复制 | 管理员通过苏州行程的公开审核后，同行者把公开行程复制为自己的独立草稿 |
+| 为你推荐 | 同行者保存目的地偏好后，在推荐结果中看到公开内容及推荐理由 |
 | 举报与申诉 | 管理员通过专用的厦门行程后，同行者在公开页举报；管理员删除公开版本后匿名访客看不到内容、举报人收到结果；作者在“举报与申诉”中申诉；原处理人没有复核选项，由另一名管理员撤销删除后内容恢复展示，作者与举报人都收到复核结果 |
 
-举报与申诉旅程需要管理员操作。管理端登录要求图片验证码，所以 `scripts/run_browser_e2e.py` 会在一次性数据库中登记两名无法登录的管理员（随机口令），用本次随机生成的 `JWT_SECRET` 签发令牌，只通过 `E2E_ADMIN_TOKEN`、`E2E_APPEAL_REVIEWER_TOKEN` 环境变量交给 Playwright，不写入文件。按上文手动运行 `npm run test:e2e` 时没有这两个变量，该旅程会跳过。
+举报与申诉旅程需要管理员操作。管理端登录要求图片验证码，所以 `scripts/run_browser_e2e.py` 会在一次性数据库中登记两名无法登录的管理员（随机口令），用本次随机生成的 `JWT_SECRET` 签发令牌，只通过 `E2E_ADMIN_TOKEN`、`E2E_APPEAL_REVIEWER_TOKEN` 环境变量交给 Playwright，不写入文件。按上文手动运行 `npm run test:e2e` 时没有这两个变量，该旅程以及依赖审核通过的公开复制、推荐旅程会跳过。
+
+AI 规划与 AI 游记旅程使用 `scripts/e2e_dify_stub.py`：运行器启动替身后，把 `DIFY_ITINERARY_*` 与 `DIFY_TRAVELOGUE_*` 指向它（只接受 `http://127.0.0.1:` 地址，密钥与用户哈希每次随机）。替身只校验 Bearer 密钥和输入形状，返回固定的“演示建议：夜间散步”和“演示游记：…”，不记录请求内容。它证明的是前后端与 Dify Workflow 契约的连通，不代表真实模型的输出质量。
 
 ## 在 CI 中运行
 
@@ -105,7 +113,7 @@ CI 的 `browser-e2e` 任务（Browser journeys (Playwright)）在每次推送和
 $env:DB_USERNAME = 'root'; $env:DB_PASSWORD = 'change-me'; $env:PLAYWRIGHT_CHANNEL = 'msedge'; python -m scripts.run_browser_e2e --db-url 'jdbc:mysql://127.0.0.1:33308/travel_share?characterEncoding=UTF8&serverTimezone=Asia/Shanghai' --redis-port 36380
 ```
 
-运行前先执行 `mvn -pl business -am -DskipTests package`。产物在 `.demo/e2e/`，结束后删除。
+运行前先执行 `mvn -pl business -am -DskipTests package`。产物在 `.demo/e2e/`，结束后删除。运行器用固定编号登记两名管理员，**每次运行都需要一个刚载入基线的空库**；在同一个库上重跑会因主键冲突失败，需先重建一次性 MySQL。
 
 ## 运行时基线
 
@@ -115,7 +123,7 @@ $env:DB_USERNAME = 'root'; $env:DB_PASSWORD = 'change-me'; $env:PLAYWRIGHT_CHANN
 $env:DB_USERNAME = 'root'; $env:DB_PASSWORD = 'change-me'; python -m scripts.measure_runtime_baseline --db-url 'jdbc:mysql://127.0.0.1:33310/travel_share?characterEncoding=UTF8&serverTimezone=Asia/Shanghai' --redis-port 36381
 ```
 
-脚本在终端打印 Markdown 表格，并把完整结果写入 `.demo/baseline/`。要找出慢 SQL，测量前在一次性 MySQL 中执行 `TRUNCATE performance_schema.events_statements_summary_by_digest`，测量后按 `SUM_TIMER_WAIT` 排序查看该表。结果只代表当前机器上的一次性环境；最近一次结果记录在[产品化验收检查](2026-12-12-production-readiness-check.md#本机运行时基线2026-12-13)中。
+脚本在终端打印 Markdown 表格，并把完整结果写入 `.demo/baseline/`。要找出慢 SQL，测量前在一次性 MySQL 中执行 `TRUNCATE performance_schema.events_statements_summary_by_digest`，测量后按 `SUM_TIMER_WAIT` 排序查看该表。结果只代表当前机器上的一次性环境；最近一次结果记录在[产品化验收检查](2026-12-12-production-readiness-check.md#本机运行时基线2026-12-15)中。
 
 ## 清理
 

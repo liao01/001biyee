@@ -14,7 +14,7 @@ from unittest import mock
 
 from scripts.run_browser_e2e import (
     EXAMPLE_CONFIG, SECRET_VARIABLES, UNREACHABLE, admin_token, backend_environment, create_admins, find_jar,
-    prepare_config,
+    prepare_config, use_dify_stub,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,6 +55,22 @@ class BackendEnvironmentTests(unittest.TestCase):
             environment(db_url="jdbc:mysql://127.0.0.1.example.com:3306/travel_share")
         with self.assertRaises(SystemExit):
             environment(redis_host="10.0.0.5")
+
+
+class DifyStubWiringTests(unittest.TestCase):
+    def test_ai_planning_and_travelogue_use_the_loopback_stub_with_the_run_key(self):
+        base = environment()
+        env = use_dify_stub(base, "http://127.0.0.1:40123")
+        self.assertEqual("http://127.0.0.1:40123", env["DIFY_ITINERARY_BASE_URL"])
+        self.assertEqual("http://127.0.0.1:40123", env["DIFY_TRAVELOGUE_BASE_URL"])
+        self.assertEqual(base["DIFY_ITINERARY_API_KEY"], env["DIFY_TRAVELOGUE_API_KEY"])
+        self.assertTrue(env["DIFY_TRAVELOGUE_USER_HASH_KEY"])
+        self.assertEqual(UNREACHABLE, base["DIFY_ITINERARY_BASE_URL"], "the input environment is not mutated")
+
+    def test_the_stub_must_be_on_loopback(self):
+        for url in ("http://dify.example.com", "http://127.0.0.1.example.com:80", "https://127.0.0.1:1"):
+            with self.assertRaises(SystemExit):
+                use_dify_stub(environment(), url)
 
 
 class BackendFilesTests(unittest.TestCase):

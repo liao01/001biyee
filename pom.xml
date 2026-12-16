@@ -17,7 +17,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.4.10</version>
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
@@ -30,11 +30,53 @@
     <!-- 统一属性 -->
     <properties>
         <java.version>17</java.version>
+        <!-- 在 Spring Boot 管理的同一主版本线内取修复已知漏洞的补丁版本 -->
+        <tomcat.version>10.1.63</tomcat.version>
+        <log4j2.version>2.25.6</log4j2.version>
+        <commons-lang3.version>3.18.0</commons-lang3.version>
+        <lyw.jackson.version>2.21.10</lyw.jackson.version>
+        <lyw.netty.version>4.1.142.Final</lyw.netty.version>
     </properties>
 
     <!-- 依赖版本统一管理 -->
     <dependencyManagement>
         <dependencies>
+
+            <!-- 先导入 Spring Boot 物料清单：后面的 LangChain4j BOM 继承了旧版 Jackson、Netty、Reactor 与 AssertJ 管理，
+                 导入顺序靠前者优先，否则会覆盖 Spring Boot 的已修复版本 -->
+            <!-- Spring Boot 3.5.16 自带的 Jackson、Netty 与 log4j 仍有已知漏洞；它们经 Spring Boot 内部导入的 BOM 管理，
+                 属性覆盖不生效，所以在同一版本线内取补丁版本并先于 Spring Boot 物料清单导入 -->
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${lyw.jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-bom</artifactId>
+                <version>${lyw.netty.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.apache.logging.log4j</groupId>
+                <artifactId>log4j-bom</artifactId>
+                <version>${log4j2.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <dependency>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <!-- 必须与上方 spring-boot-starter-parent 的版本一致 -->
+                <version>3.5.16</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
 
             <!-- LangChain4j BOM（官方物料清单） -->
             <dependency>
@@ -58,7 +100,7 @@
             <dependency>
                 <groupId>com.alibaba</groupId>
                 <artifactId>fastjson</artifactId>
-                <version>1.2.83</version>
+                <version>1.2.84</version>
             </dependency>
 
             <!-- MyBatis Spring Boot Starter -->
@@ -72,14 +114,23 @@
             <dependency>
                 <groupId>cn.hutool</groupId>
                 <artifactId>hutool-all</artifactId>
-                <version>5.8.10</version>
+                <version>5.8.48</version>
             </dependency>
 
-            <!-- MySQL 连接器 -->
+            <!-- Testcontainers 传递引入的测试期依赖；取修复已知漏洞的版本 -->
             <dependency>
-                <groupId>mysql</groupId>
-                <artifactId>mysql-connector-java</artifactId>
-                <version>8.0.28</version>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-compress</artifactId>
+                <version>1.28.0</version>
+            </dependency>
+
+            <!-- MySQL 连接器：使用迁移后的 com.mysql:mysql-connector-j，版本由 Spring Boot 管理 -->
+
+            <!-- langchain4j 传递引入的 OpenNLP；固定到修复已知漏洞的补丁版本 -->
+            <dependency>
+                <groupId>org.apache.opennlp</groupId>
+                <artifactId>opennlp-tools</artifactId>
+                <version>1.9.5</version>
             </dependency>
 
             <!-- 图形验证码 -->

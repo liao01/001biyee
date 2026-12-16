@@ -1,0 +1,28 @@
+# OSV-Scanner 例外清单：只登记已核对“不可利用或已缓解”的后端依赖漏洞。
+# 每条必须写明原因与到期日；到期后扫描会重新失败，需要复核后续期或升级。
+# 核对记录见 docs/security/2026-12-15-dependency-audit.md。
+
+[[IgnoredVulns]]
+id = "GHSA-8q89-pwhh-7wfq"
+ignoreUntil = 2027-06-30
+reason = "kaptcha 2.3.2 默认文本生成器使用 java.util.Random，上游已停止维护无修复版本；两个验证码 Bean 已改用 SecureKaptchaTextProducer（SecureRandom），KaptchaConfigTests 防回流。"
+
+[[IgnoredVulns]]
+id = "GHSA-549f-4rpc-3rw9"
+ignoreUntil = 2027-06-30
+reason = "EscapedErrors 只用于服务端视图与 JSP 表单标签；本项目只有返回 JSON 或文本流的 REST 控制器，不使用 JSP 或模板视图。6.2.x 无开源修复，修复需升级到 Spring Framework 7（Spring Boot 4）。"
+
+[[IgnoredVulns]]
+id = "GHSA-9qf2-26p9-2q2q"
+ignoreUntil = 2027-06-30
+reason = "只影响 WebFlux 函数式端点（RouterFunction/RequestPredicates）的请求头谓词；后端运行在 Servlet 栈，WebFlux 只用于响应式客户端与 Flux 返回值，没有函数式端点。"
+
+[[IgnoredVulns]]
+id = "GHSA-j9f9-w8pj-32f8"
+ignoreUntil = 2027-06-30
+reason = "只影响渲染视图片段（FragmentsRendering）的 SSE 流；本项目的流式接口直接返回 Flux<String> 文本，不渲染视图片段。"
+
+[[IgnoredVulns]]
+id = "GHSA-pc63-qcmh-9cmg"
+ignoreUntil = 2027-06-30
+reason = "只影响 XsltView；本项目不使用 XSLT 视图。"

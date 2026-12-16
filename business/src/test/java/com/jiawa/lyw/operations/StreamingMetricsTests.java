@@ -14,11 +14,11 @@ class StreamingMetricsTests {
     @Test void oneMetricPerSubscriptionEvenOnFailureAndCancellation() {
         var assistant = mock(Assistant.class);
         var metrics = mock(AiCallMetrics.class);
-        var controller = new XiaozhiController(assistant, metrics, "chat-model");
+        var controller = new XiaozhiController(assistant, metrics, () -> 7L, "chat-model");
         var form = new ChatForm();
         form.setMemoryId(42L);
         form.setMessage("private.test@example.org");
-        when(assistant.chat(42, form.getMessage()))
+        when(assistant.chat("member:7:conversation:42", form.getMessage()))
                 .thenReturn(Flux.just("ok")).thenReturn(Flux.error(new IllegalStateException(form.getMessage())))
                 .thenReturn(Flux.never());
         var response = controller.chat(form);

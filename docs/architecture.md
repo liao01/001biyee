@@ -54,6 +54,6 @@
 
 ## 质量门禁
 
-CI 定义见 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)：后端单元与架构测试、安全回归与全历史秘密扫描、用户端测试构建与依赖审计、管理端构建与审计、隔离 MySQL 迁移与 HTTP 集成测试、OpenSearch 集成测试，以及 Compose 契约测试。
+CI 定义见 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)：后端单元与架构测试、安全回归与全历史秘密扫描、后端依赖漏洞审计（OSV-Scanner，例外清单见 `osv-scanner.toml`）、用户端测试构建与依赖审计、管理端构建与审计、隔离 MySQL 迁移与 HTTP 集成测试、OpenSearch 集成测试、Compose 契约测试，以及浏览器端到端旅程。
 
-浏览器端到端旅程（Playwright）和演示数据生成器目前只在本机隔离环境运行，步骤见[本地演示数据与浏览器端到端旅程](runbooks/demo-data-and-e2e.md)。
+浏览器端到端旅程（Playwright）在 CI 的 `browser-e2e` 任务和本机一次性环境中运行，不使用任何 Secrets；AI 规划与 AI 游记旅程由只监听回环地址的 Dify 替身提供固定响应。步骤见[本地演示数据与浏览器端到端旅程](runbooks/demo-data-and-e2e.md)，现场演示见[作品集演示脚本](runbooks/demo-script.md)，备份恢复与回滚演练见[2026-12-15 演练记录](runbooks/2026-12-15-backup-restore-rollback-drill.md)。
