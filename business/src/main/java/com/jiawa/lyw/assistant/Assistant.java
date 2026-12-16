@@ -15,10 +15,10 @@ import static dev.langchain4j.service.spring.AiServiceWiringMode.EXPLICIT;
 public interface Assistant {
     /**
      * 分离聊天记录
-     * @param memoryId 聊天id
+     * @param memoryId 对话记忆键，必须由服务端按当前会员生成，不能直接使用客户端输入
      * @param userMessage 用户消息
      * @return
      */
     @SystemMessage(fromResource = "zhaozhi-prompt-template.txt")
-    Flux<String> chat(@MemoryId int memoryId, @UserMessage String userMessage);
+    Flux<String> chat(@MemoryId String memoryId, @UserMessage String userMessage);
 }
