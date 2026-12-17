@@ -41,6 +41,12 @@ public class AdminLoginInterceptor implements HandlerInterceptor {
                     return false;
                 }
                 JSONObject loginUser = JwtUtil.getJSONObject(token);//通过JwtUtil看看解不解析的出来
+                if (!JwtUtil.isAdminScope(loginUser)) {
+                    // 会员令牌与管理端令牌使用同一签名密钥，必须按作用域拒绝非管理端令牌
+                    log.info("非管理端令牌，请求被拦截");
+                    response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                    return false;
+                }
                 UserLoginResp user = JSONUtil.toBean(loginUser, UserLoginResp.class);//这个是刚刚解析的时JSON格式，这个将JSON格式转化为实体类
                 LoginUserContext.setUser(user);//最后获得了实体类我们就去在线程的本地变量去放
                 log.info("用户登录验证通过，用户id：{}", user.getId());

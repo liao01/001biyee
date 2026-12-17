@@ -57,7 +57,7 @@ public class AdminService {
 
             //生成token
             Map<String, Object> map = BeanUtil.beanToMap(resp);
-            String token = JwtUtil.createLoginToken(map);
+            String token = JwtUtil.createAdminLoginToken(map);
             resp.setToken(token);
 
             return resp;

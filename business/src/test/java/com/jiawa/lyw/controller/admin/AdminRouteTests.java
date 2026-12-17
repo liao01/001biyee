@@ -72,8 +72,22 @@ class AdminRouteTests {
     @Test void loginReachesValidationAndAdminCanViewReport() throws Exception {
         mvc.perform(post("/admin/member/login").contentType("application/json").content("{}"))
                 .andExpect(status().isBadRequest());
-        var token = JwtUtil.createLoginToken(Map.of("id", 7L, "LoginName", "测试管理员"));
+        var token = JwtUtil.createAdminLoginToken(Map.of("id", 7L, "LoginName", "测试管理员"));
         mvc.perform(get("/admin/report/dau").header("token", token)).andExpect(status().isOk());
         verify(reports).getDau();
+    }
+
+    @Test void memberTokensCannotReachManagementRoutes() throws Exception {
+        var member = JwtUtil.createLoginToken(Map.of("id", 9L, "name", "测试会员"));
+        var forgedScope = JwtUtil.createLoginToken(Map.of("id", 9L, "scope", "member"));
+        for (String token : List.of(member, forgedScope)) {
+            for (String path : List.of("member/query", "location/searchPage", "report/dau")) {
+                mvc.perform(get("/admin/" + path).header("token", token)).andExpect(status().isUnauthorized());
+            }
+            for (String path : List.of("member/register", "member/delete", "location/save")) {
+                mvc.perform(post("/admin/" + path).header("token", token)).andExpect(status().isUnauthorized());
+            }
+        }
+        verifyNoInteractions(accounts, locations, reports, members, posts, captcha);
     }
 }

@@ -100,11 +100,13 @@ class SensitiveLoggingTests {
         assertTrue(webInterceptor.preHandle(webRequest, new MockHttpServletResponse(), new Object()));
         assertTokenAbsent(webLogs, token);
 
+        // 管理端只接受带 admin 作用域的令牌，所以用管理端令牌验证它的日志
+        String adminToken = JwtUtil.createAdminLoginToken(Map.of("id", 42L, "LoginName", "administrator"));
         ListAppender<ILoggingEvent> adminLogs = capture(AdminLoginInterceptor.class);
         AdminLoginInterceptor adminInterceptor = new AdminLoginInterceptor();
-        MockHttpServletRequest adminRequest = requestWithToken(token);
+        MockHttpServletRequest adminRequest = requestWithToken(adminToken);
         assertTrue(adminInterceptor.preHandle(adminRequest, new MockHttpServletResponse(), new Object()));
-        assertTokenAbsent(adminLogs, token);
+        assertTokenAbsent(adminLogs, adminToken);
     }
 
     @Test

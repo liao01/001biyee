@@ -48,6 +48,12 @@ public class WebLoginInterceptor implements HandlerInterceptor {
         } else {
             log.info("会员登录验证通过");
             JSONObject loginMember = JwtUtil.getJSONObject(token);
+            if (loginMember.containsKey(JwtUtil.SCOPE_CLAIM)) {
+                // 管理端令牌不能当作会员令牌使用
+                log.info("非会员令牌，请求被拦截");
+                response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                return false;
+            }
             log.info("当前登录会员：{}", loginMember);
             MemberLoginResp member = JSONUtil.toBean(loginMember, MemberLoginResp.class);
             member.setToken(token);

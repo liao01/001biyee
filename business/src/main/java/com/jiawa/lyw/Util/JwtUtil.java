@@ -30,6 +30,20 @@ public final class JwtUtil {
         return createToken(map, 24 * 60);
     }
 
+    /** 管理端令牌的作用域声明；会员令牌不带这个声明，两类令牌靠它区分。 */
+    public static final String SCOPE_CLAIM = "scope";
+    public static final String ADMIN_SCOPE = "admin";
+
+    public static String createAdminLoginToken(Map<String, Object> map) {
+        Map<String, Object> claims = new HashMap<>(map);
+        claims.put(SCOPE_CLAIM, ADMIN_SCOPE);
+        return createLoginToken(claims);
+    }
+
+    public static boolean isAdminScope(JSONObject payloads) {
+        return ADMIN_SCOPE.equals(payloads.getStr(SCOPE_CLAIM));
+    }
+
     public static String createToken(
             Map<String, Object> map,
             Integer expMinutes
