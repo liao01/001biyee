@@ -39,7 +39,8 @@ public class ReportService {
 
         String key = "post:count:" + LocalDate.now();
         String count = stringRedisTemplate.opsForValue().get(key);
-        resp.setPostDayCount(count);
+        // 当天还没有人发帖时计数键不存在
+        resp.setPostDayCount(count == null ? "0" : count);
 
         return resp;
     }
