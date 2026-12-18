@@ -17,15 +17,27 @@
         >
           <div class="avatar">
             <img
-                :src="message.isUser ? avatarUrl : '/img/Robot.png'"
+                v-if="!message.isUser"
+                :src="robotAvatarUrl"
                 class="avatar-img"
-                alt="对话头像"
+                alt="旅游助手头像"
             >
+            <img
+                v-else-if="avatarUrl"
+                :src="avatarUrl"
+                class="avatar-img"
+                alt="我的头像"
+                @error="avatarUrl = ''"
+            >
+            <UserOutlined v-else class="avatar-icon" />
           </div>
 
           <div class="bubble-container">
             <div class="bubble">
-              <div v-html="message.content" class="content-text"></div>
+              <div class="content-text"><template
+                v-for="(segment, segmentIndex) in toChatSegments(message.content)"
+                :key="segmentIndex"
+              ><strong v-if="segment.bold">{{ segment.text }}</strong><template v-else>{{ segment.text }}</template></template></div>
 
               <div class="typing" v-if="message.isTyping">
                 <span class="dot"></span>
@@ -66,10 +78,12 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import axios from 'axios'
-import { message } from 'ant-design-vue'
-import { SendOutlined } from '@ant-design/icons-vue'
+import { SendOutlined, UserOutlined } from '@ant-design/icons-vue'
 import { v4 as uuidv4 } from 'uuid'
 import { BASE_URL } from "../../utils/baseUrl";
+import { CHAT_UNAVAILABLE, isErrorPayload, toChatSegments } from '../../utils/chatText'
+
+const robotAvatarUrl = `${import.meta.env.BASE_URL}img/Robot.png`
 
 const messaggListRef = ref()
 const isSending = ref(false)
@@ -96,7 +110,7 @@ const hello = () => {
 }
 
 const sendMessage = () => {
-  if (inputMessage.value.trim()) {
+  if (!isSending.value && inputMessage.value.trim()) {
     sendRequest(inputMessage.value.trim())
     inputMessage.value = ''
   }
@@ -131,25 +145,24 @@ const sendRequest = message => {
           BASE_URL+'/lyw/web/xiaozhi/chat',
           { memoryId: uuid.value, message },
           {
-            responseType: 'stream', // 必须为合法值 "text"
+            responseType: 'text',
             onDownloadProgress: e => {
               const fullText = e.event.target.responseText // 累积的完整文本
-              let newText = fullText.substring(lastMsg.content.length)
-              lastMsg.content += newText //增量更新
-              console.log(lastMsg)
+              if (isErrorPayload(fullText)) return
+              lastMsg.content = fullText
               scrollToBottom() // 实时滚动
             }
           }
       )
-      .then(() => {
-        // 流结束后隐藏加载动画
-        messages.value.at(-1).isTyping = false
-        isSending.value = false
+      .then(({ data }) => {
+        lastMsg.content = !data || isErrorPayload(data) ? CHAT_UNAVAILABLE : data
       })
       .catch(error => {
-        console.error('流式错误:', error)
-        messages.value.at(-1).content = '请求失败，请重试'
-        messages.value.at(-1).isTyping = false
+        console.error('对话请求失败:', error?.message)
+        lastMsg.content = CHAT_UNAVAILABLE
+      })
+      .finally(() => {
+        lastMsg.isTyping = false
         isSending.value = false
       })
 }
@@ -177,14 +190,12 @@ const avatarUrl = ref('')
 
 // 请求用户头像
 const fetchAvatar = async () => {
-  axios.get(BASE_URL+"/lyw/web/UserProFile/findAvatarUser").then(response => {
-    const data = response.data;
-    if (data.success) {
-      avatarUrl.value = BASE_URL+`/lyw${data.content}`
-    } else {
-      message.error(data.message)
-    }
-  })
+  try {
+    const { data } = await axios.get(BASE_URL+"/lyw/web/UserProFile/findAvatarUser")
+    if (data.success && data.content) avatarUrl.value = BASE_URL+`/lyw${data.content}`
+  } catch {
+    // 头像只是装饰，失败时保留默认图标
+  }
 }
 </script>
 
@@ -288,6 +299,17 @@ const fetchAvatar = async () => {
   object-fit: cover;
 }
 
+.avatar-icon {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--travel-color-text-muted);
+  background: var(--travel-color-bg-subtle);
+  font-size: 18px;
+}
+
 /* 气泡美化 */
 .bubble-container {
   display: flex;
@@ -319,8 +341,9 @@ const fetchAvatar = async () => {
   box-shadow: none;
 }
 
-.content-text :deep(p) {
-  margin-bottom: 8px;
+.content-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* 输入框容器 */
