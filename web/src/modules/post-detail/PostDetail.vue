@@ -65,8 +65,9 @@
           <header class="post-detail__heading">
             <span class="post-detail__back-label">{{ detail.post.categoryName || '待分类' }}</span>
             <h2 id="post-detail-title">{{ detail.post.title }}</h2>
-
-            <div class="post-detail__byline">
+          </header>
+          <div class="post-detail__byline">
+            <div class="post-detail__author-row">
               <div class="post-detail__byline-meta">
                 <button
                   type="button"
@@ -85,40 +86,35 @@
                   {{ formatDisplayDate(detail.post.postTime) }}
                 </time>
               </div>
-              <div class="post-detail__byline-actions">
-                <div class="post-detail__interactions">
-                  <button type="button" aria-label="点赞" :aria-pressed="viewerState?.liked ?? false" :disabled="likePending" @click="handleLike">
-                    <HeartOutlined />
-                    <span>点赞</span>
-                    <strong>{{ detail.interactionCounts.like }}</strong>
-                  </button>
-                  <button type="button" aria-label="收藏" :aria-pressed="viewerState?.favorited ?? false" :disabled="favoritePending" @click="handleFavorite">
-                    <StarOutlined />
-                    <span>收藏</span>
-                    <strong>{{ detail.interactionCounts.favorite }}</strong>
-                  </button>
-                </div>
-                <button
-                  v-if="!viewerState?.selfAuthor"
-                  class="post-detail__follow"
-                  type="button"
-                  aria-label="关注作者"
-                  :aria-pressed="viewerState?.followed ?? false"
-                  :disabled="followPending"
-                  @click="handleFollow"
-                >{{ viewerState?.followed ? '已关注' : '关注' }}</button>
-              </div>
+              <button
+                v-if="!viewerState?.selfAuthor"
+                class="post-detail__follow"
+                type="button"
+                aria-label="关注作者"
+                :aria-pressed="viewerState?.followed ?? false"
+                :disabled="followPending"
+                @click="handleFollow"
+              >{{ viewerState?.followed ? '已关注' : '关注' }}</button>
             </div>
             <ReportAction v-if="viewerState && !viewerState.selfAuthor" :key="viewerState.viewerId + ':' + postId" :target="{ postId: String(postId) }" />
-          </header>
-
-          <p v-if="viewerStateUnavailable || interactionMessage" class="post-detail__status" role="status">
-            {{ interactionMessage || '登录后可查看个人互动状态' }}
-          </p>
-
-          <div class="post-detail__copy">
-            <h3>旅行正文</h3>
-            <p>{{ detail.post.description }}</p>
+            <p v-if="viewerStateUnavailable || interactionMessage" class="post-detail__status" role="status">
+              {{ interactionMessage || '登录后可查看个人互动状态' }}
+            </p>
+            <div class="post-detail__copy">
+              <p>{{ detail.post.description }}</p>
+            </div>
+            <div class="post-detail__interactions">
+              <button type="button" aria-label="点赞" :aria-pressed="viewerState?.liked ?? false" :disabled="likePending" @click="handleLike">
+                <HeartOutlined />
+                <span>点赞</span>
+                <strong>{{ detail.interactionCounts.like }}</strong>
+              </button>
+              <button type="button" aria-label="收藏" :aria-pressed="viewerState?.favorited ?? false" :disabled="favoritePending" @click="handleFavorite">
+                <StarOutlined />
+                <span>收藏</span>
+                <strong>{{ detail.interactionCounts.favorite }}</strong>
+              </button>
+            </div>
           </div>
 
           <section class="post-detail__comments" aria-labelledby="post-detail-comments-title">
@@ -488,6 +484,7 @@ watch(
   height: 38px;
   justify-content: center;
   float: right;
+  margin-left: -38px;
   position: sticky;
   right: 20px;
   top: 18px;
@@ -515,6 +512,7 @@ watch(
 .post-detail__reader {
   min-width: 0;
   padding: 34px 34px 52px;
+  overflow-wrap: anywhere;
 }
 
 .post-detail__gallery {
@@ -526,7 +524,7 @@ watch(
   flex-direction: column;
   height: 86vh;
   min-width: 0;
-  padding: 24px;
+  padding: 0;
   position: sticky;
   top: 0;
 }
@@ -573,15 +571,15 @@ watch(
   align-items: center;
   background: rgb(17 19 23 / 48%);
   border-radius: 999px;
-  bottom: 40px;
+  bottom: 18px;
   color: #fff;
   display: flex;
   font-size: 12px;
   justify-content: space-between;
-  left: 40px;
+  left: 18px;
   padding: 7px 10px;
   position: absolute;
-  right: 40px;
+  right: 18px;
 }
 
 .post-detail__gallery-dots { display: flex; gap: 7px; }
@@ -618,28 +616,26 @@ watch(
 }
 
 .post-detail__heading {
-  margin-bottom: 30px;
+  margin: 0 36px 18px 0;
 }
 
-.post-detail__byline,
+.post-detail__author-row,
 .post-detail__byline-meta,
-.post-detail__byline-actions,
 .post-detail__author {
   align-items: center;
   display: flex;
+  gap: 12px;
 }
 
-.post-detail__byline {
+.post-detail__author-row,
+.post-detail__byline-meta {
+  flex-wrap: wrap;
+}
+
+.post-detail__author-row {
   color: var(--travel-color-text-muted);
   font-size: 13px;
-  gap: 16px;
   justify-content: space-between;
-  min-width: 0;
-}
-
-.post-detail__byline-meta,
-.post-detail__byline-actions {
-  gap: 12px;
 }
 
 .post-detail__byline-meta time {
@@ -664,7 +660,6 @@ watch(
   width: 36px;
 }
 
-.post-detail__copy h3,
 .post-detail__section-heading h3 {
   font-size: 20px;
   margin: 0;
@@ -679,19 +674,16 @@ watch(
 }
 
 .post-detail__interactions {
-  align-items: center;
-  background: var(--travel-color-bg-subtle);
-  border-radius: 999px;
   display: flex;
-  flex: 0 0 auto;
-  gap: 2px;
-  padding: 3px;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
 }
 
 .post-detail__follow {
   background: var(--travel-color-brand);
   border: 1px solid var(--travel-color-brand);
-  border-radius: 9px;
+  border-radius: 24px;
   color: #fff;
   cursor: pointer;
   font-size: 13px;
@@ -710,8 +702,8 @@ watch(
 .post-detail__interactions button {
   align-items: center;
   background: transparent;
-  border: 0;
-  border-radius: 8px;
+  border: 1px solid var(--travel-color-border);
+  border-radius: 24px;
   color: var(--travel-color-text);
   cursor: pointer;
   display: flex;
@@ -719,7 +711,7 @@ watch(
   font-size: 13px;
   gap: 6px;
   min-height: 30px;
-  padding: 6px 9px;
+  padding: 9px 16px;
   white-space: nowrap;
 }
 
@@ -732,12 +724,12 @@ watch(
 .post-detail__status {
   color: var(--travel-color-brand-strong);
   font-size: 13px;
-  margin: -16px 0 30px;
+  margin: 12px 0 0;
 }
 
 .post-detail__comments {
   border-top: 1px solid var(--travel-color-border);
-  margin-top: 44px;
+  margin-top: 28px;
   padding-top: 30px;
 }
 
@@ -841,7 +833,6 @@ watch(
 
   .post-detail__gallery {
     height: auto;
-    padding: 12px;
     position: relative;
   }
 
@@ -863,20 +854,4 @@ watch(
 
 }
 
-@media (max-width: 560px) {
-  .post-detail__byline {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .post-detail__byline-actions {
-    justify-content: flex-start;
-    width: 100%;
-  }
-
-  .post-detail__follow {
-    margin-left: 0;
-  }
-
-}
 </style>

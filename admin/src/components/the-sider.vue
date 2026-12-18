@@ -2,6 +2,8 @@
   <a-layout-sider
       v-model:collapsed="collapsed"
       collapsible
+      breakpoint="lg"
+      :collapsed-width="0"
       class="custom-sider"
       width="240"
   >

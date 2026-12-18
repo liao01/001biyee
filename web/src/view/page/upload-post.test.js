@@ -28,6 +28,12 @@ describe('发布页布局', () => {
     await wrapper.get('#post-content').setValue('测试数据正文')
     await wrapper.get('input[type=radio]').setValue()
     await wrapper.get('.add').trigger('click')
+    const preview = wrapper.get('[aria-label="帖子预览"]')
+    expect(preview.text()).toContain('测试数据标题')
+    expect(preview.text()).toContain('测试数据正文')
+    expect(preview.text()).toContain('美食')
+    expect(preview.get('img').attributes('src')).toBe('test.png')
+    expect(mocks.post).not.toHaveBeenCalled()
     await wrapper.get('.publish-page__submit').trigger('click')
     await flushPromises()
     expect(mocks.post).toHaveBeenCalledOnce()
@@ -36,7 +42,7 @@ describe('发布页布局', () => {
     expect(wrapper.get('#post-title').element.value).toBe('测试数据标题')
   })
 
-  it('采用写作与发布设置双栏，并只保留一个发布动作', async () => {
+  it('采用写作与实时预览双栏，并只保留一个发布动作', async () => {
     mocks.get.mockResolvedValue({
       data: {
         success: true,

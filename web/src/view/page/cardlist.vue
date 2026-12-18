@@ -1,12 +1,15 @@
 <template>
   <div class="travel-page discovery-page">
-    <nav class="travel-tabs discovery-page__types" aria-label="发现内容类型">
-      <button v-for="kind in kinds" :key="kind.key" type="button"
-        :class="['travel-tab', { 'is-active': !showRecommendations && contentType === kind.key }]"
-        :aria-pressed="!showRecommendations && contentType === kind.key" @click="selectType(kind.key)">{{ kind.label }}</button>
-      <button type="button" :class="['travel-tab', { 'is-active': showRecommendations }]"
-        :aria-pressed="showRecommendations" @click="selectRecommendations">为你推荐</button>
-    </nav>
+    <header class="discovery-heading">
+      <h1 class="travel-page__title">发现旅行</h1>
+      <nav class="travel-tabs discovery-page__types" aria-label="发现内容类型">
+        <button v-for="kind in kinds" :key="kind.key" type="button"
+          :class="['travel-tab', { 'is-active': !showRecommendations && contentType === kind.key }]"
+          :aria-pressed="!showRecommendations && contentType === kind.key" @click="selectType(kind.key)">{{ kind.label }}</button>
+        <button type="button" :class="['travel-tab', { 'is-active': showRecommendations }]"
+          :aria-pressed="showRecommendations" @click="selectRecommendations">为你推荐</button>
+      </nav>
+    </header>
     <div v-if="kindsError" class="travel-empty" role="alert">
       <p>{{ kindsError }}</p><button type="button" :disabled="kindsLoading" @click="loadDiscoveryKinds">{{ kindsLoading ? '正在加载类型…' : '重试加载类型' }}</button>
     </div>
@@ -37,6 +40,7 @@
         :key="tab.key"
         :class="['travel-tab', { 'is-active': activeTabKey === tab.key }]"
         type="button"
+        :aria-pressed="activeTabKey === tab.key"
         @click="selectTab(tab)"
       >
         {{ tab.label }}
@@ -56,6 +60,7 @@
         v-for="item in postPreviews"
         :key="item.id"
         :post="item"
+        compact
         @open="showPostDetail"
       />
     </section>
@@ -66,7 +71,6 @@
 </template>
 
 <script setup>
-/* ... 保持原有逻辑不变 ... */
 import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { CompassOutlined } from '@ant-design/icons-vue'
 import PostDetail from "../../modules/post-detail/PostDetail.vue"
@@ -228,18 +232,28 @@ const showPostId = (id) => { selectedPostId.value = id; detailOpen.value = true 
 </script>
 
 <style scoped>
-.discovery-page__tabs {
-  margin-bottom: 26px;
+.discovery-heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: space-between;
+  margin-bottom: 20px;
 }
 
-.discovery-page__types { margin-bottom: 20px; flex-wrap: wrap; }
+.discovery-page__types { border: 0; gap: 20px; }
+.discovery-page__tabs { border: 0; gap: 6px; margin-bottom: 24px; }
+.discovery-page__tabs .travel-tab { border-radius: 24px; padding: 9px 17px; font-size: 14px; }
+.discovery-page__tabs .travel-tab::after { display: none; }
+.discovery-page__tabs .is-active { background: var(--travel-color-brand-strong); color: white; }
+
 .discovery-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
 .discovery-result { border: 1px solid var(--travel-color-border, #ddd); border-radius: 12px; padding: 20px; }
 .discovery-result h2 { font-size: 18px; overflow-wrap: anywhere; }
 
 .discovery-grid {
   column-count: 4;
-  column-gap: 22px;
+  column-gap: 20px;
 }
 
 .travel-empty :deep(.anticon) {
@@ -247,21 +261,25 @@ const showPostId = (id) => { selectedPostId.value = id; detailOpen.value = true 
   font-size: 28px;
 }
 
-@media (max-width: 1399px) {
+@media (max-width: 1239px) {
   .discovery-grid {
     column-count: 3;
   }
 }
 
-@media (max-width: 999px) {
+@media (max-width: 959px) {
   .discovery-grid {
     column-count: 2;
   }
 }
 
-@media (max-width: 560px) {
-  .discovery-grid {
-    column-count: 1;
-  }
+@media (max-width: 600px) {
+  .discovery-heading { gap: 6px; margin-bottom: 12px; }
+  .discovery-grid { column-gap: 12px; }
+  .discovery-page__tabs .travel-tab { padding: 8px 12px; }
+}
+
+@media (max-width: 359px) {
+  .discovery-grid { column-count: 1; }
 }
 </style>

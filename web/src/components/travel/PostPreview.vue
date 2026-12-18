@@ -1,17 +1,18 @@
 <template>
-  <article class="post-card">
+  <article class="post-card" :class="{ compact }">
     <button class="post-card__action custom-card" type="button" @click="emit('open', post)">
-      <div class="post-card__media">
+      <div v-if="!compact || post.image" class="post-card__media">
         <img v-if="post.image" :src="post.image" :alt="post.title" loading="lazy">
-        <span class="post-card__category">
+        <span v-if="!compact" class="post-card__category">
           <TagOutlined />
           {{ post.categoryName || '待分类' }}
         </span>
       </div>
 
       <div class="post-card__body">
+        <small v-if="compact">{{ post.categoryName || '待分类' }}</small>
         <h2>{{ post.title }}</h2>
-        <p v-if="post.description" class="post-card__description">{{ post.description }}</p>
+        <p v-if="post.description && (!compact || !post.image)" class="post-card__description">{{ post.description }}</p>
         <div class="post-card__meta">
           <span class="post-card__author">
             <UserOutlined />
@@ -28,6 +29,7 @@
 import { TagOutlined, UserOutlined } from '@ant-design/icons-vue'
 
 defineProps({
+  compact: Boolean,
   post: {
     type: Object,
     required: true,
@@ -152,5 +154,16 @@ const formatDate = (value) => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.compact { margin-bottom: 20px; }
+.compact:nth-child(3n + 2) .post-card__media { aspect-ratio: 1; }
+.compact small { display: block; margin-bottom: 6px; color: var(--travel-color-text-secondary); }
+.compact h2 { overflow-wrap: anywhere; }
+.compact .post-card__meta { margin-top: 8px; color: var(--travel-color-text-secondary); flex-wrap: wrap; gap: 4px; }
+@media (max-width: 600px) {
+  .compact { margin-bottom: 12px; }
+  .compact .post-card__body { padding: 10px; }
+  .compact h2 { font-size: 15px; }
 }
 </style>

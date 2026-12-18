@@ -1,218 +1,126 @@
 <template>
-  <div class="dashboard-container">
-    <div class="welcome-header">
-      <h1>欢迎来到旅游分享后台管理系统</h1>
-      <p class="subtitle">实时数据概览与统计分析</p>
-    </div>
-
-    <a-row :gutter="[16, 16]" class="statistic-row">
-      <a-col :xs="24" :sm="12" :md="8" :lg="4">
-        <a-card hoverable class="stat-card online-status">
-          <a-statistic title="当前在线人数" :value="account.onlineCount" :value-style="{ color: '#3f51b5' }" />
-        </a-card>
-      </a-col>
-      <a-col :xs="24" :sm="12" :md="8" :lg="4">
-        <a-card hoverable class="stat-card">
-          <a-statistic title="今日活跃用户" :value="account.dau" />
-        </a-card>
-      </a-col>
-      <a-col :xs="24" :sm="12" :md="8" :lg="4">
-        <a-card hoverable class="stat-card">
-          <a-statistic title="今日发帖总数" :value="account.postDayCount" />
-        </a-card>
-      </a-col>
-      <a-col :xs="24" :sm="12" :md="8" :lg="4">
-        <a-card hoverable class="stat-card">
-          <a-statistic title="发帖总数" :value="account.postCount || 0" />
-        </a-card>
-      </a-col>
-      <a-col :xs="24" :sm="12" :md="8" :lg="4">
-        <a-card hoverable class="stat-card">
-          <a-statistic title="用户总数" :value="account.totalCount" />
-        </a-card>
-      </a-col>
-      <a-col :xs="24" :sm="12" :md="8" :lg="4">
-        <a-card hoverable class="stat-card highlight">
-          <a-statistic title="今日注册数" :value="account.todayNewUsers" :value-style="{ color: '#cf1322' }" />
-        </a-card>
-      </a-col>
-    </a-row>
-
-    <a-card class="chart-card" :bordered="false">
-      <div id="post30DayCountList-col">
-        <div id="post30DayCountList" style="width: 100%; height: 400px;"></div>
+  <main class="dashboard">
+    <header>
+      <div>
+        <small>管理后台</small>
+        <h1>运营概览</h1>
       </div>
-    </a-card>
-  </div>
+      <div class="range" role="group" aria-label="发帖趋势范围">
+        <button v-for="n in [7, 30]" :key="n" type="button" :aria-pressed="days === n"
+          @click="days = n; selected = null">近 {{ n }} 天</button>
+      </div>
+    </header>
+
+    <dl class="metrics">
+      <div v-for="metric in metrics" :key="metric.key">
+        <dt>{{ metric.label }}</dt>
+        <dd>{{ values[metric.key]?.toLocaleString() ?? '—' }}</dd>
+      </div>
+    </dl>
+
+    <section aria-label="发帖趋势">
+      <h2>发帖趋势</h2>
+      <p v-if="!series.length" role="status">{{ chartStatus }}</p>
+      <template v-else>
+        <div class="summary">
+          <span>近 {{ days }} 天共 {{ total.toLocaleString() }} 篇</span>
+          <strong>{{ current.date }}　{{ current.num }} 篇</strong>
+        </div>
+        <div class="bars">
+          <button v-for="item in series" :key="item.date" type="button"
+            :aria-label="item.date + ' 发帖 ' + item.num + ' 篇'" :aria-pressed="current === item"
+            @focus="selected = item" @click="selected = item" @mouseenter="selected = item">
+            <span :style="{ height: (item.num / peak * 100) + '%' }"></span>
+          </button>
+        </div>
+        <div class="summary"><span>{{ series[0].date }}</span><span>{{ series.at(-1).date }}</span></div>
+      </template>
+    </section>
+  </main>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import axios from 'axios'
 import { message } from 'ant-design-vue'
-import { BASE_URL } from "../../utils/baseUrl";
+import { BASE_URL } from '../../utils/baseUrl'
 
-const account = ref({
-  onlineCount: 0,
-  dau: 0,
-  postDayCount:  0,
-  postCount: 0,
-  totalCount: 0,
-  todayNewUsers: 0
-})
+const metrics = [
+  { key: 'onlineCount', label: '当前在线人数', path: 'query-statistic' },
+  { key: 'dau', label: '今日活跃用户', path: 'dau' },
+  { key: 'postDayCount', label: '今日发帖总数', path: 'postDayCount' },
+  { key: 'todayNewUsers', label: '今日注册数', path: 'RegisterUserCount' },
+  { key: 'postCount', label: '发帖总数', path: 'postCount' },
+  { key: 'totalCount', label: '用户总数', path: 'UserCount' },
+]
+const values = ref({})
+const trend = ref([])
+const chartStatus = ref('正在加载发帖趋势…')
+const days = ref(30)
+const selected = ref(null)
+const series = computed(() => trend.value.slice(-days.value))
+const current = computed(() => selected.value ?? series.value.at(-1))
+const total = computed(() => series.value.reduce((sum, item) => sum + Number(item.num), 0))
+const peak = computed(() => Math.max(1, ...series.value.map(item => item.num)))
 
-onMounted(() => {
-  axios.get(BASE_URL+'/lyw/admin/report/query-statistic')
-      .then(response => {
-        const data = response.data
-        if (data.success) {
-          account.value.onlineCount = data.content.onlineCount
-        } else {
-          message.error(data.message)
-        }
-      })
-  axios.get(BASE_URL+'/lyw/admin/report/dau')
-      .then(response => {
-        const data = response.data
-        if (data.success) {
-          account.value.dau = data.content.dau
-        } else {
-          message.error(data.message)
-        }
-      })
-  axios.get(BASE_URL+'/lyw/admin/report/postDayCount')
-      .then(response => {
-        const data = response.data
-        if (data.success) {
-          account.value.postDayCount = data.content.postDayCount
-        } else {
-          message.error(data.message)
-        }
-      })
-  axios.get(BASE_URL+'/lyw/admin/report/postCount')
-      .then(response => {
-        const data = response.data
-        if (data.success) {
-          account.value.postCount = data.content.postCount
-        } else {
-          message.error(data.message)
-        }
-      })
-  axios.get(BASE_URL+'/lyw/admin/report/UserCount')
-      .then(response => {
-        const data = response.data
-        if (data.success) {
-          account.value.totalCount = data.content.totalCount
-        } else {
-          message.error(data.message)
-        }
-      })
-  axios.get(BASE_URL+'/lyw/admin/report/RegisterUserCount')
-      .then(response => {
-        const data = response.data
-        if (data.success) {
-          account.value.todayNewUsers = data.content.todayNewUsers
-        } else {
-          message.error(data.message)
-        }
-      })
-
-
-  axios.get(BASE_URL+'/lyw/admin/report/postCount30Days')
-      .then(response => {
-        const data = response.data
-        if (data.success) {
-          account.value.selectDailyPostCountLast30Days = data.content.selectDailyPostCountLast30Days
-          formatAndRender30Chart("post30DayCountList", "近30天发送帖子数量", account.value.selectDailyPostCountLast30Days);
-        } else {
-          message.error(data.message)
-        }
-      })
-})
-
-
-// ----------------- 图表显示 -----------------
-const formatAndRender30Chart = (id, title, data30) => {
-  let dates = [];
-  let nums = [];
-  for (let i = 0; i < data30.length; i++) {
-    const record = data30[i];
-    dates.push(record.date);
-    nums.push(record.num);
-  }
-  console.log(dates);
-  console.log(nums);
-  render30Chart(id, title, dates, nums);
+async function report(path) {
+  const { data } = await axios.get(BASE_URL + '/lyw/admin/report/' + path)
+  if (!data.success) throw new Error(data.message)
+  return data.content
 }
 
-const render30Chart = (id, title, xAxisData, yAxisData) => {
-  const dom = document.getElementById(id);
-  if (!dom) return;
-  const myChart = echarts.init(dom);
-  const option = {
-    title: { text: title },
-    tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: xAxisData },
-    yAxis: { type: 'value' },
-    series: [{ data: yAxisData, type: 'line', smooth: true }]
-  };
-  myChart.setOption(option);
-};
+onMounted(async () => {
+  for (const { key, path, label } of metrics) {
+    report(path)
+      .then(result => { values.value[key] = result[key] })
+      .catch(() => message.error(label + '加载失败'))
+  }
+  try {
+    const result = await report('postCount30Days')
+    trend.value = result.selectDailyPostCountLast30Days ?? []
+    chartStatus.value = '暂无发帖数据'
+  } catch {
+    chartStatus.value = '发帖趋势加载失败，请刷新重试'
+  }
+})
 </script>
 
 <style scoped>
-.dashboard-container {
-  padding: 24px;
-  background-color: #f0f2f5;
-  min-height: 100vh;
+.dashboard {
+  --accent: #126659;
+  color: #192e2c;
+  background: #f5f8f7;
+  padding: clamp(14px, 2vw, 32px);
+  border-radius: 18px;
+  container-type: inline-size;
 }
-
-.welcome-header {
-  margin-bottom: 24px;
-  padding: 16px;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+header, .summary, .bars, .range { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+header, .summary { flex-wrap: wrap; }
+small, dt, .summary { color: #586c67; font-size: 14px; }
+h1 { margin: 6px 0 0; font-size: 32px; }
+h2 { margin: 0 0 18px; font-size: 22px; }
+button { background: white; border: 0; cursor: pointer; }
+.range button { padding: 9px 18px; border-radius: 24px; }
+.range button[aria-pressed=true] { color: white; background: var(--accent); }
+.metrics, section { background: white; padding: clamp(16px, 3cqw, 40px); border-radius: 18px; }
+.metrics { margin: 24px 0 18px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
+dd { margin: 8px 0 0; font-size: clamp(21px, 2.5cqw, 32px); font-weight: 700; overflow-wrap: anywhere; }
+.metrics div:first-child dd, strong { color: var(--accent); }
+.bars {
+  height: clamp(220px, 34vh, 420px);
+  margin: 18px 0 12px;
+  gap: 0;
+  background: repeating-linear-gradient(#e6eeeb 0 1px, transparent 1px 25%);
+  border-bottom: 1px solid #dce6e3;
 }
-
-.welcome-header h1 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  color: #1a1a1a;
-}
-
-.subtitle {
-  margin: 4px 0 0 0;
-  color: #8c8c8c;
-}
-
-.statistic-row {
-  margin-bottom: 24px;
-}
-
-.stat-card {
-  border-radius: 8px;
-  text-align: center;
-  transition: all 0.3s;
-}
-
-.stat-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-}
-
-.chart-card {
-  border-radius: 8px;
-  padding: 20px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-}
-
-/* 装饰性左边条 */
-.online-status {
-  border-left: 4px solid #1890ff;
-}
-.highlight {
-  border-left: 4px solid #ff4d4f;
+.bars button { display: flex; align-items: end; justify-content: center; flex: 1; height: 100%; padding: 0; background: transparent; }
+.bars span { width: 72%; max-width: 80px; border-radius: 6px 6px 0 0; background: #79bbad; }
+.bars [aria-pressed=true] span { background: var(--accent); }
+.bars [aria-pressed=true] { background: #12665909; }
+@container (max-width: 880px) { .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 480px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  dt, .summary { font-size: 12px; }
+  .range button { padding: 8px 12px; }
 }
 </style>

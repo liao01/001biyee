@@ -3,8 +3,8 @@
     <header class="travel-page__header publish-page__header">
       <div>
         <span class="publish-page__eyebrow">创作中心</span>
-        <h1 class="travel-page__title">发布一段新的旅行</h1>
-        <p class="travel-page__subtitle">用真实的图片与文字，记录值得再次抵达的风景。</p>
+        <h1 class="travel-page__title">发布旅行帖子</h1>
+        <p class="travel-page__subtitle">选择首图，写下路线和感受，随时查看帖子效果。</p>
       </div>
       <span class="publish-page__draft-state">内容经审核后公开</span>
     </header>
@@ -19,7 +19,7 @@
             <label for="post-content">旅行正文</label>
             <span>{{ content.length }} 字</span>
           </div>
-          <a-textarea id="post-content" v-model:value="content" class="publish-page__content-input" placeholder="写下路线、感受和实用建议……" :rows="12" />
+          <a-textarea id="post-content" v-model:value="content" class="publish-page__content-input" placeholder="写下路线、感受和实用建议……" :rows="8" />
         </div>
 
         <div class="publish-page__media">
@@ -39,22 +39,20 @@
         </div>
       </main>
 
-      <aside class="travel-panel publish-editor__settings" aria-label="发布设置">
-        <div>
-          <span class="publish-editor__step">发布设置</span>
-          <h2>选择内容分类</h2>
-          <p>分类会显示在内容卡片上，也会决定内容出现在哪个发现频道。</p>
-        </div>
+      <aside class="travel-panel publish-preview" aria-label="帖子预览">
+        <div class="publish-preview__label">帖子预览 <span>{{ selectedCategory || '未选择分类' }}</span></div>
+        <img v-if="cover" :src="cover" alt="帖子封面">
+        <h2>{{ title.trim() || '你的旅行标题' }}</h2>
+        <p>{{ content.trim() || '正文会显示在这里。' }}</p>
+      </aside>
 
+      <footer class="publish-editor__settings" aria-label="发布设置">
         <div v-if="categoriesLoading" class="publish-editor__category-status">正在读取分类…</div>
         <fieldset v-else class="publish-editor__categories">
-          <legend class="sr-only">内容分类</legend>
+          <legend>内容分类</legend>
           <label v-for="category in categoryOptions" :key="category.code" :class="['publish-editor__category', { 'is-selected': categoryCode === category.code }]">
             <input v-model="categoryCode" type="radio" name="post-category" :value="category.code">
-            <span>
-              <strong>{{ category.name }}</strong>
-              <small>{{ categoryDescription(category.code) }}</small>
-            </span>
+            {{ category.name }}
           </label>
         </fieldset>
 
@@ -66,7 +64,7 @@
         <button class="travel-primary-button publish-page__submit" type="button" :disabled="submitting || categoriesLoading" @click="submitPost">
           {{ submitting ? '正在发布…' : '发布旅行' }}
         </button>
-      </aside>
+      </footer>
     </section>
 
     <a-modal :open="previewVisible" :title="previewTitle" :footer="null" @cancel="handleCancel">
@@ -77,7 +75,7 @@
 
 <script setup>
 import { imageTypes, readImage } from './imageUpload.js'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { PlusOutlined, SafetyCertificateOutlined } from '@ant-design/icons-vue'
 import { message } from 'ant-design-vue'
 import axios from 'axios'
@@ -100,12 +98,11 @@ const previewTitle = ref('')
 let pendingCommand = null
 let pendingPayload = null
 
-const categoryDescriptions = {
-  CITY_WALK: '城市街区、人文路线与周末漫游',
-  NATURAL_SCENERY: '山川、海岸、森林与户外风景',
-  FOOD: '地方味道、餐馆体验与美食路线',
-}
-const categoryDescription = code => categoryDescriptions[code] || '旅行内容分类'
+const selectedCategory = computed(() => categoryOptions.value.find(item => item.code === categoryCode.value)?.name)
+const cover = computed(() => {
+  const first = fileList.value[0]
+  return first?.url || first?.originFileObj?.url
+})
 
 const handleCancel = () => {
   previewVisible.value = false
@@ -189,11 +186,10 @@ onMounted(async () => {
 <style scoped>
 .publish-page { max-width: 1280px; }
 .publish-page__header { align-items: end; display: flex; justify-content: space-between; }
-.publish-page__eyebrow,
-.publish-editor__step { color: var(--travel-color-brand); font-size: 12px; font-weight: 720; letter-spacing: .1em; text-transform: uppercase; }
+.publish-page__eyebrow { color: var(--travel-color-brand); font-size: 12px; font-weight: 720; letter-spacing: .1em; text-transform: uppercase; }
 .publish-page__draft-state { color: var(--travel-color-text-muted); font-size: 13px; }
-.publish-editor { align-items: start; display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr) 330px; }
-.publish-editor__main { padding: 36px; }
+.publish-editor { align-items: start; display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr) minmax(290px, 38%); }
+.publish-editor__main { min-width: 0; padding: clamp(18px, 2.4vw, 36px); }
 .publish-page__writing { display: grid; gap: 13px; }
 .publish-page__writing label,
 .publish-page__section-heading strong { color: var(--travel-color-text); font-size: 14px; font-weight: 680; }
@@ -208,28 +204,35 @@ onMounted(async () => {
 .publish-page__section-heading p { color: var(--travel-color-text-muted); font-size: 12px; margin: 5px 0 0; }
 .publish-page__upload-copy { color: var(--travel-color-text-secondary); margin-top: 8px; }
 .publish-page__preview { width: 100%; }
-.publish-editor__settings { display: grid; gap: 14px; padding: 20px; position: sticky; top: 24px; }
-.publish-editor__settings h2 { font-size: 22px; margin: 8px 0 6px; }
-.publish-editor__settings p { color: var(--travel-color-text-secondary); font-size: 13px; line-height: 1.65; margin: 0; }
-.publish-editor__categories { border: 0; display: grid; gap: 8px; margin: 0; padding: 0; }
-.publish-editor__category { align-items: center; border: 1px solid var(--travel-color-border); border-radius: 12px; cursor: pointer; display: flex; padding: 10px 12px; transition: border-color var(--travel-transition), background var(--travel-transition); }
-.publish-editor__category.is-selected { background: rgb(255 59 79 / 5%); border-color: var(--travel-color-brand); }
-.publish-editor__category input { accent-color: var(--travel-color-brand); margin: 0 12px 0 0; }
-.publish-editor__category span { display: grid; gap: 3px; }
-.publish-editor__category strong { font-size: 14px; }
-.publish-editor__category small { color: var(--travel-color-text-muted); line-height: 1.4; }
+.publish-preview {
+  max-height: calc(100dvh - var(--travel-header-height) - 48px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 24px;
+  position: sticky;
+  top: calc(var(--travel-header-height) + 24px);
+}
+.publish-preview__label { color: var(--travel-color-text-secondary); display: flex; justify-content: space-between; font-size: 13px; }
+.publish-preview__label span { color: var(--travel-color-brand-strong); }
+.publish-preview img { border-radius: 12px; margin-top: 20px; max-height: 32vh; object-fit: cover; width: 100%; }
+.publish-preview h2 { font-size: 24px; margin: 20px 0 12px; }
+.publish-preview p { font-size: 16px; line-height: 1.9; white-space: pre-wrap; }
+.publish-editor__settings { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.publish-editor__categories { border: 0; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0 auto 0 0; padding: 0; }
+.publish-editor__categories legend { border: 0; font-size: 14px; font-weight: 650; margin-bottom: 10px; }
+.publish-editor__category { align-items: center; border: 1px solid var(--travel-color-border); border-radius: 22px; cursor: pointer; display: flex; padding: 9px 14px; }
+.publish-editor__category.is-selected { background: var(--travel-color-brand-soft); border-color: var(--travel-color-brand); }
+.publish-editor__category input { accent-color: var(--travel-color-brand); margin: 0 8px 0 0; }
 .publish-editor__category-status { color: var(--travel-color-text-muted); font-size: 13px; padding-block: 14px; }
 .publish-editor__notice { align-items: flex-start; background: var(--travel-color-bg-subtle); border-radius: 10px; color: var(--travel-color-text-secondary); display: flex; font-size: 12px; gap: 9px; line-height: 1.55; padding: 12px; }
-.publish-page__submit { border: 0; cursor: pointer; min-height: 46px; width: 100%; }
+.publish-page__submit { border: 0; cursor: pointer; min-height: 46px; border-radius: 24px; padding-inline: 28px; }
 .publish-page__submit:disabled { cursor: not-allowed; opacity: .55; }
-.sr-only { height: 1px; margin: -1px; overflow: hidden; padding: 0; position: absolute; width: 1px; clip: rect(0, 0, 0, 0); }
-@media (max-width: 899px) {
-  .publish-editor { grid-template-columns: 1fr; }
-  .publish-editor__settings { position: static; }
+@media (max-width: 959px) {
+  .publish-editor { grid-template-columns: minmax(0, 1fr); }
+  .publish-preview { position: static; max-height: 55vh; }
 }
 @media (max-width: 599px) {
   .publish-page__header { align-items: flex-start; flex-direction: column; gap: 10px; }
-  .publish-editor__main,
-  .publish-editor__settings { padding: 22px; }
+  .publish-page__submit { width: 100%; }
 }
 </style>
