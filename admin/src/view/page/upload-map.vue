@@ -1,9 +1,7 @@
 <template>
   <div class="admin-container">
     <a-card title="新增景点" :bordered="false" class="form-card">
-      <template #extra>
-        <span class="sub-title">管理后台 - 景点录入</span>
-      </template>
+      <template #extra><router-link to="/home/LocationAdmin">返回地点管理</router-link></template>
 
       <a-form
           :model="form"
@@ -138,24 +136,13 @@ async function handleSubmit() {
 </script>
 
 <style scoped>
-.admin-container {
-  min-height: 100vh;
-  background-color: #f5f7fa;
-  padding: 40px 20px;
-}
-
 .form-card {
   max-width: 650px;
   margin: 0 auto;
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+  box-shadow: none;
 }
 
-.sub-title {
-  color: #999;
-  font-size: 13px;
-  font-weight: normal;
-}
 
 .upload-hint {
   color: #bfbfbf;

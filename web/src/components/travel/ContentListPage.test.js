@@ -35,6 +35,23 @@ describe('内容列表页骨架', () => {
     expect(wrapper.get('[data-testid="post-detail"]').text()).toBe('true:42')
   })
 
+  it('只筛选当前列表，清空搜索后恢复原帖', async () => {
+    const wrapper = mount(ContentListPage, {
+      props: {
+        title: '浏览历史', emptyText: '暂无记录',
+        posts: [{ id: '1', title: '西湖', raw: { postContent: '杭州' } }, { id: '2', title: '苏州' }],
+      },
+      global: { stubs: { PostPreview: PostPreviewStub, PostDetail: PostDetailStub } },
+    })
+    await wrapper.get('input').setValue('杭州')
+    expect(wrapper.text()).toContain('西湖')
+    expect(wrapper.text()).not.toContain('苏州')
+    await wrapper.get('input').setValue('成都')
+    expect(wrapper.text()).toContain('没有匹配')
+    await wrapper.get('input').setValue('')
+    expect(wrapper.findAll('[data-testid="post-preview"]')).toHaveLength(2)
+  })
+
   it('为加载和空列表提供统一状态', async () => {
     const wrapper = mount(ContentListPage, {
       props: {

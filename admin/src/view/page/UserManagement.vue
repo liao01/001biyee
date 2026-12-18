@@ -1,13 +1,13 @@
 <template>
-  <h1>用户管理</h1>
-  <div>
+  <header class="admin-title">
+    <h1>用户管理</h1>
     <a-button type="primary" @click="showModal">创建管理员账户</a-button>
     <AddUser
         v-model:open="open"
         @success="handleAddSuccess"
     />
-  </div>
-  <a-table
+  </header>
+  <a-table :scroll="{ x: 680 }"
       :columns="columns"
       :data-source="data"
       :pagination="pagination"
@@ -24,22 +24,15 @@
       <!-- 操作 -->
       <template v-else-if="column.key === 'action'">
         <a @click="resetPwd(record)">重置密码</a>
-        <ForgetUser
-            v-model:open="resetVisible"
-            :user-id="resetUserId"
-            @success="resetVisibleSuccess"
-        />
         <a-divider type="vertical" />
         <a @click="deleteUser(record)">删除</a>
 
-        <DeleteUser
-            v-model:open="deleteOpen"
-            :user="currentUser"
-            @success="handleDeleteSuccess"/>
 
       </template>
     </template>
   </a-table>
+  <ForgetUser v-model:open="resetVisible" :user-id="resetUserId" @success="resetVisibleSuccess" />
+  <DeleteUser v-model:open="deleteOpen" :user="currentUser" @success="handleDeleteSuccess" />
 </template>
 
 <script setup>

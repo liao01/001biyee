@@ -1,7 +1,7 @@
 <template>
   <div class="login-page">
     <a-card class="login-card" :bordered="false">
-      <h2 class="login-title">用户登录</h2>
+      <h2 class="login-title"><CompassFilled /> 管理员登录</h2>
 
       <a-form
           :model="loginUser"
@@ -126,20 +126,20 @@ loadImageCode()
 
 <style scoped>
 .login-page {
-  width: 100vw;
-  height: 100vh;
-  background: linear-gradient(135deg, #1677ff, #69b1ff);
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .login-card {
-  width: 380px;
+  width: min(100%, 410px);
+  box-shadow: none;
   padding: 20px 10px;
   border-radius: 12px;
 }
 
+.login-title .anticon { color: var(--accent); }
 .login-title {
   text-align: center;
   margin-bottom: 24px;
@@ -160,7 +160,7 @@ loadImageCode()
 }
 
 .link {
-  color: #1677ff;
+  color: var(--accent);
   cursor: pointer;
   user-select: none;
 }

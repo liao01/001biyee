@@ -113,7 +113,7 @@ onMounted(refresh)
 </script>
 
 <style scoped>
-.operations { padding: 24px; color: #172033; }
+.operations { color: #172033; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 h1 { font-size: 24px; margin: 0; }
 h2 { font-size: 18px; margin: 0; }

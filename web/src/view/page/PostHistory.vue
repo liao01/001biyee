@@ -8,10 +8,7 @@
     empty-text="暂无发布内容"
   >
     <section class="travel-panel history-page__panel">
-    <div class="card-header">
-      <span class="card-title"><TeamOutlined /> 旅行内容</span>
-    </div>
-    <a-table
+    <a-table :scroll="{ x: 720 }"
         :dataSource="UserHistoryList"
         :columns="columns"
         :loading="loading"
@@ -56,7 +53,6 @@
 
 
 import axios from "axios";
-import { TeamOutlined } from '@ant-design/icons-vue';
 import {message, notification} from "ant-design-vue";
 import {ref} from "vue";
 import { BASE_URL } from "../../utils/baseUrl";
@@ -153,20 +149,6 @@ handleQuery();
 </script>
 
 <style scoped>
-.card-header {
-  display: flex;
-  align-items: center;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #f0f0f0;
-  margin-bottom: 24px;
-}
-.card-title {
-  font-size: 20px;
-  font-weight: bold;
-  color: var(--travel-color-text);
-  display: inline-flex;
-  gap: 8px;
-}
 .history-page__panel {
   overflow: hidden;
   padding: 24px;

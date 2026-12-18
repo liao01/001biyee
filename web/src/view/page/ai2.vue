@@ -1,424 +1,200 @@
 <template>
-  <div class="chat-wrapper">
-    <div class="chat-box">
-      <div class="chat-header">
-        <div>
-          <span class="bot-name">旅游助手</span>
-          <p>帮你梳理目的地、路线和出行准备</p>
-        </div>
-        <span class="status"><i class="status-dot"></i> 在线</span>
-      </div>
+  <main class="assistant" :class="{ welcome: !messages.length }">
+    <header>
+      <h1>旅游助手</h1>
+      <button v-if="messages.length" class="new-chat" type="button" @click="reset">
+        <PlusOutlined /> 新对话
+      </button>
+    </header>
 
-      <div class="messages" ref="messaggListRef">
-        <div
-            v-for="(message, index) in messages"
-            :key="index"
-            :class="message.isUser ? 'msg msg-user' : 'msg msg-bot'"
-        >
-          <div class="avatar">
-            <img
-                v-if="!message.isUser"
-                :src="robotAvatarUrl"
-                class="avatar-img"
-                alt="旅游助手头像"
-            >
-            <img
-                v-else-if="avatarUrl"
-                :src="avatarUrl"
-                class="avatar-img"
-                alt="我的头像"
-                @error="avatarUrl = ''"
-            >
-            <UserOutlined v-else class="avatar-icon" />
+    <section v-if="!messages.length" class="intro">
+      <AssistantAvatar />
+      <h2>下一站，想去哪里？</h2>
+      <p>我是小旅，可以陪你找灵感、排行程。</p>
+    </section>
+    <section v-else ref="thread" class="thread" role="log" aria-label="旅行对话">
+      <article v-for="(entry, index) in messages" :key="index" :class="entry.user ? 'question' : 'answer'">
+        <template v-if="entry.user">{{ entry.text }}</template>
+        <template v-else>
+          <AssistantAvatar />
+          <div>
+            <span v-if="entry.pending && !entry.text" class="typing" role="status">正在整理…</span>
+            <div class="content-text"><template v-for="(segment, i) in toChatSegments(entry.text)" :key="i"><strong
+              v-if="segment.bold">{{ segment.text }}</strong><template v-else>{{ segment.text }}</template></template></div>
+            <button v-if="entry.failed" type="button" class="retry" :disabled="sending" @click="ask(messages[index-1].text, index)">重新生成</button>
           </div>
+        </template>
+      </article>
+    </section>
 
-          <div class="bubble-container">
-            <div class="bubble">
-              <div class="content-text"><template
-                v-for="(segment, segmentIndex) in toChatSegments(message.content)"
-                :key="segmentIndex"
-              ><strong v-if="segment.bold">{{ segment.text }}</strong><template v-else>{{ segment.text }}</template></template></div>
-
-              <div class="typing" v-if="message.isTyping">
-                <span class="dot"></span>
-                <span class="dot"></span>
-                <span class="dot"></span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="chat-input-container">
-        <div class="chat-input-wrapper">
-          <a-textarea
-              v-model:value="inputMessage"
-              placeholder="问问我任何问题..."
-              :auto-size="{ minRows: 1, maxRows: 4 }"
-              @pressEnter.prevent="sendMessage"
-              class="custom-textarea"
-          />
-          <div class="input-actions">
-            <a-button
-                type="primary"
-                shape="circle"
-                :loading="isSending"
-                @click="sendMessage"
-                class="send-btn"
-            >
-              <template #icon><SendOutlined /></template>
-            </a-button>
-          </div>
-        </div>
+    <div class="composer">
+      <form @submit.prevent="ask(input)">
+        <textarea ref="field" v-model="input" rows="1" aria-label="输入旅行问题"
+          placeholder="问小旅，或输入目的地…" @keydown.enter="onEnter" />
+        <button class="send" type="submit" aria-label="发送" :disabled="sending || !input.trim()">
+          <LoadingOutlined v-if="sending" /><ArrowUpOutlined v-else />
+        </button>
+      </form>
+      <div v-if="!messages.length" class="prompts">
+        <button v-for="question in suggestions" :key="question" type="button" @click="ask(question)">{{ question }}</button>
       </div>
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import store from '../../store/index.js'
 import axios from 'axios'
-import { SendOutlined, UserOutlined } from '@ant-design/icons-vue'
-import { v4 as uuidv4 } from 'uuid'
-import { BASE_URL } from "../../utils/baseUrl";
+import { ArrowUpOutlined, LoadingOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import AssistantAvatar from '../../components/travel/AssistantAvatar.vue'
+import { BASE_URL } from '../../utils/baseUrl'
 import { CHAT_UNAVAILABLE, isErrorPayload, toChatSegments } from '../../utils/chatText'
 
-const robotAvatarUrl = `${import.meta.env.BASE_URL}img/Robot.png`
-
-const messaggListRef = ref()
-const isSending = ref(false)
-const uuid = ref()
-const inputMessage = ref('')
+const suggestions = ['杭州一天怎么玩？', '帮我找站内旅行帖子', '雨天适合去哪儿？']
+const input = ref('')
 const messages = ref([])
+const field = ref(null)
+const thread = ref(null)
+const sending = ref(false)
+let request
 
-onMounted(() => {
-  initUUID()
-  // 移除 setInterval，改用手动滚动
-  watch(messages, () => scrollToBottom(), { deep: true })
-  hello()
-  fetchAvatar()
+let memoryId
+function conversationId(startNew) {
+  const memberId = store.state.member.id
+  const id = crypto.getRandomValues(new Uint32Array(1))[0]
+  if (!memberId) return id
+  const key = 'travel:chat:' + memberId
+  try {
+    const previous = Number(localStorage.getItem(key))
+    if (!startNew && Number.isSafeInteger(previous) && previous > 0) return previous
+    localStorage.setItem(key, String(id))
+  } catch {
+    // 禁用本地存储时，在当前页面内保持上下文。
+  }
+  return id
+}
+
+function clearThread() {
+  request?.abort()
+  sending.value = false
+  messages.value = []
+  input.value = ''
+}
+
+function reset() {
+  clearThread()
+  memoryId = conversationId(true)
+  field.value.focus()
+}
+
+watch(() => store.state.member.id, () => {
+  clearThread()
+  memoryId = undefined
 })
 
-const scrollToBottom = () => {
-  if (messaggListRef.value) {
-    messaggListRef.value.scrollTop = messaggListRef.value.scrollHeight
-  }
+onBeforeUnmount(() => request?.abort())
+
+function onEnter(event) {
+  if (event.shiftKey || event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  ask(input.value)
 }
 
-const hello = () => {
-  sendRequest('你好')
+function scrollToEnd() {
+  nextTick(() => {
+    if (thread.value) thread.value.scrollTop = thread.value.scrollHeight
+  })
 }
 
-const sendMessage = () => {
-  if (!isSending.value && inputMessage.value.trim()) {
-    sendRequest(inputMessage.value.trim())
-    inputMessage.value = ''
+async function ask(value, retryIndex) {
+  const message = value.trim()
+  if (!message || sending.value) return
+  memoryId ??= conversationId(false)
+  const reply = reactive({ text: '', pending: true, failed: false })
+  if (retryIndex === undefined) {
+    messages.value.push({ user: true, text: message }, reply)
+    input.value = ''
+  } else {
+    messages.value[retryIndex] = reply
   }
-}
-
-const sendRequest = message => {
-  isSending.value = true
-  const userMsg = {
-    isUser: true,
-    content: message,
-    isTyping: false,
-    isThinking: false
-  }
-  //第一条默认发送的用户消息”你好“不放入会话列表
-  if (messages.value.length > 0) {
-    messages.value.push(userMsg)
-  }
-
-  // 添加机器人加载消息
-  const botMsg = {
-    isUser: false,
-    content: '', // 增量填充
-    isTyping: true, // 显示加载动画
-    isThinking: false
-  }
-  messages.value.push(botMsg)
-  const lastMsg = messages.value[messages.value.length - 1]
-  scrollToBottom()
-
-  axios
-      .post(
-          BASE_URL+'/lyw/web/xiaozhi/chat',
-          { memoryId: uuid.value, message },
-          {
-            responseType: 'text',
-            onDownloadProgress: e => {
-              const fullText = e.event.target.responseText // 累积的完整文本
-              if (isErrorPayload(fullText)) return
-              lastMsg.content = fullText
-              scrollToBottom() // 实时滚动
-            }
-          }
-      )
-      .then(({ data }) => {
-        lastMsg.content = !data || isErrorPayload(data) ? CHAT_UNAVAILABLE : data
-      })
-      .catch(error => {
-        console.error('对话请求失败:', error?.message)
-        lastMsg.content = CHAT_UNAVAILABLE
-      })
-      .finally(() => {
-        lastMsg.isTyping = false
-        isSending.value = false
-      })
-}
-
-// 初始化 UUID
-const initUUID = () => {
-  let storedUUID = localStorage.getItem('user_uuid')
-  if (!storedUUID) {
-    storedUUID = uuidToNumber(uuidv4())
-    localStorage.setItem('user_uuid', storedUUID)
-  }
-  uuid.value = storedUUID
-}
-
-const uuidToNumber = uuid => {
-  let number = 0
-  for (let i = 0; i < uuid.length && i < 6; i++) {
-    const hexValue = uuid[i]
-    number = number * 16 + (parseInt(hexValue, 16) || 0)
-  }
-  return number % 1000000
-}
-
-const avatarUrl = ref('')
-
-// 请求用户头像
-const fetchAvatar = async () => {
+  sending.value = true
+  request = new AbortController()
+  const { signal } = request
+  scrollToEnd()
   try {
-    const { data } = await axios.get(BASE_URL+"/lyw/web/UserProFile/findAvatarUser")
-    if (data.success && data.content) avatarUrl.value = BASE_URL+`/lyw${data.content}`
+    const { data } = await axios.post(BASE_URL + '/lyw/web/xiaozhi/chat', { memoryId, message }, {
+      signal,
+      responseType: 'text',
+      onDownloadProgress({ event }) {
+        const text = event?.target?.responseText
+        if (signal.aborted || !reply.pending || !text || isErrorPayload(text)) return
+        const el = thread.value
+        const atEnd = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 64
+        reply.text = text
+        if (atEnd) scrollToEnd()
+      },
+    })
+    if (signal.aborted) return
+    if (typeof data !== 'string' || !data.trim() || isErrorPayload(data)) throw new Error(CHAT_UNAVAILABLE)
+    reply.text = data
   } catch {
-    // 头像只是装饰，失败时保留默认图标
+    if (signal.aborted) return
+    reply.text = CHAT_UNAVAILABLE
+    reply.failed = true
+  } finally {
+    reply.pending = false
+    if (!signal.aborted) sending.value = false
   }
 }
 </script>
 
 <style scoped>
-/* 全局容器背景 */
-.chat-wrapper {
-  width: 100%;
-  height: calc(100vh - var(--travel-header-height));
-  padding: 28px clamp(18px, 4vw, 56px);
-  background-color: var(--travel-color-bg-subtle);
-  display: flex;
-  justify-content: center;
-}
-
-.chat-box {
+.assistant {
   display: flex;
   flex-direction: column;
-  width: 100%;
-  max-width: 1060px;
-  height: 100%;
-  background: #ffffff;
-  border: 1px solid var(--travel-color-border);
-  border-radius: var(--travel-radius-lg);
-  box-shadow: none;
-  overflow: hidden;
+  gap: 22px;
+  width: min(92%, 760px);
+  margin: auto;
+  height: calc(100dvh - var(--travel-header-height));
+  padding: 26px 0 max(28px, env(safe-area-inset-bottom));
 }
-
-/* 页眉样式 */
-.chat-header {
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--travel-color-border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  background-color: #52c41a;
-  border-radius: 50%;
-  display: inline-block;
-  margin-right: 5px;
-}
-
-.bot-name {
-  font-weight: 600;
-  color: #1f1f1f;
-  font-size: 16px;
-}
-.chat-header p {
-  color: var(--travel-color-text-muted);
-  font-size: 12px;
-  margin: 4px 0 0;
-}
-.status { color: var(--travel-color-text-secondary); font-size: 12px; }
-
-/* 消息列表区域 */
-.messages {
-  flex: 1;
-  padding: 24px;
-  overflow-y: auto;
-  background-color: #fff;
-  scroll-behavior: smooth;
-}
-
-.msg {
-  display: flex;
-  margin-bottom: 24px;
-  max-width: 90%;
-  animation: fadeIn 0.3s ease;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.msg-user {
-  align-self: flex-end;
-  flex-direction: row-reverse;
-}
-
-.msg-bot {
-  align-self: flex-start;
-}
-
-/* 头像优化 */
-.avatar {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.avatar-icon {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--travel-color-text-muted);
-  background: var(--travel-color-bg-subtle);
-  font-size: 18px;
-}
-
-/* 气泡美化 */
-.bubble-container {
-  display: flex;
-  flex-direction: column;
-  margin: 0 12px;
-}
-
-.bubble {
-  padding: 12px 16px;
-  border-radius: 18px;
-  line-height: 1.6;
-  font-size: 15px;
-  position: relative;
-  transition: all 0.2s;
-}
-
-.msg-bot .bubble {
-  background: #ffffff;
-  color: #333;
-  border: 1px solid #e8e8e8;
-  border-top-left-radius: 4px;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.02);
-}
-
-.msg-user .bubble {
-  background: var(--travel-color-brand);
-  color: #fff;
-  border-top-right-radius: 4px;
-  box-shadow: none;
-}
-
-.content-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* 输入框容器 */
-.chat-input-container {
-  padding: 20px 24px;
-  background: #fff;
-  border-top: 1px solid #f0f0f0;
-}
-
-.chat-input-wrapper {
-  display: flex;
-  align-items: flex-end;
-  background: #f5f5f5;
-  border-radius: 12px;
-  padding: 8px 12px;
-  transition: border 0.3s, background 0.3s;
-}
-
-.chat-input-wrapper:focus-within {
-  background: #fff;
-  border: 1px solid var(--travel-color-brand);
-  box-shadow: 0 0 0 3px rgb(255 59 79 / 10%);
-}
-
-.custom-textarea {
-  flex: 1;
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  padding: 8px 0;
-  font-size: 15px;
-  resize: none;
-}
-
-.input-actions {
-  margin-left: 12px;
-  padding-bottom: 4px;
-}
-
-.send-btn {
-  width: 36px !important;
-  height: 36px !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-:deep(.send-btn.ant-btn-primary) {
-  background: var(--travel-color-brand);
-  border-color: var(--travel-color-brand);
-}
-
-/* Typing 动画微调 */
-.typing {
-  display: flex;
-  align-items: center;
-  height: 20px;
-}
-
-.dot {
-  width: 5px;
-  height: 5px;
-  background: var(--travel-color-brand);
-  border-radius: 50%;
-  margin-right: 3px;
-  opacity: 0.6;
-}
-
-@media (max-width: 767px) {
-  .chat-wrapper {
-    height: calc(100vh - 64px - 68px);
-    padding: 0;
-  }
-  .chat-box { border: 0; border-radius: 0; }
-  .messages { padding: 18px 14px; }
-  .msg { max-width: 100%; }
-  .chat-input-container { padding: 12px 14px; }
+header, button, form, .prompts, .answer { display: flex; align-items: center; gap: 10px; }
+header { justify-content: space-between; min-height: 38px; }
+h1 { font-size: 19px; font-weight: 650; margin: 0; }
+button { background: none; border: 0; color: var(--travel-color-text-secondary); cursor: pointer; font-size: 14px; padding: 8px 12px; border-radius: 24px; }
+button:hover { color: var(--travel-color-brand-strong); background: var(--travel-color-brand-soft); }
+.intro { text-align: center; margin-top: auto; }
+.intro svg { width: 76px; height: 76px; }
+.intro h2 { font-size: clamp(26px, 3vw, 36px); font-weight: 700; margin: 18px 0 8px; letter-spacing: -.04em; }
+.intro p { color: var(--travel-color-text-secondary); margin: 0; }
+.welcome { overflow-y: auto; }
+.welcome .composer { margin: 8px 0 auto; padding-bottom: 7vh; }
+.thread { overflow: auto; flex: 1; min-height: 0; padding-right: 8px; scrollbar-width: thin; }
+article { margin-bottom: 26px; font-size: 16px; line-height: 1.85; overflow-wrap: anywhere; }
+.question { white-space: pre-wrap; width: fit-content; max-width: 85%; margin-left: auto; padding: 10px 18px; border-radius: 22px 22px 5px 22px; background: var(--travel-color-bg-subtle); }
+.answer { align-items: start; gap: 14px; }
+.answer > svg { width: 40px; height: 40px; flex-shrink: 0; }
+.answer > div { min-width: 0; padding-top: 5px; }
+.content-text { white-space: pre-wrap; }
+.typing { color: var(--travel-color-text-secondary); }
+.retry { color: var(--travel-color-brand-strong); padding: 5px 0; }
+form { align-items: end; background: var(--travel-color-bg-subtle); border-radius: 20px; padding: 14px 16px 14px 22px; }
+form:focus-within { box-shadow: 0 0 0 2px var(--travel-color-brand-soft); }
+textarea { flex: 1; min-width: 0; field-sizing: content; max-height: 150px; padding: 8px 0; line-height: 24px; font-size: 16px; background: transparent; border: 0; outline: none; resize: none; }
+.send { background: var(--travel-color-brand); color: white; width: 40px; height: 40px; font-size: 19px; justify-content: center; }
+.send:hover { background: var(--travel-color-brand-strong); color: white; }
+.send:disabled { opacity: .55; cursor: default; }
+.prompts { justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+.prompts button { border: 1px solid var(--travel-color-border); font-size: 13px; }
+@media (max-width: 600px) {
+  .assistant { padding: 14px 0 max(14px, env(safe-area-inset-bottom)); gap: 14px; }
+  .intro svg { width: 62px; height: 62px; }
+  .answer { gap: 9px; }
+  .answer > svg { width: 34px; height: 34px; }
+  article { font-size: 15px; }
+  form { padding: 9px 10px 9px 16px; }
+  .prompts { gap: 7px; }
+  .prompts button { padding: 8px 10px; }
 }
 </style>

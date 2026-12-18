@@ -1,7 +1,12 @@
 <template>
   <div class="travel-page discovery-page">
     <header class="discovery-heading">
-      <h1 class="travel-page__title">发现旅行</h1>
+      <h1 class="travel-page__title">发现</h1>
+      <form class="search" role="search" @submit.prevent="submitSearch">
+        <input v-model="searchText" aria-label="搜索旅行内容" type="search" placeholder="搜索目的地、攻略…" @search="!searchText && searchStore.keyword && submitSearch()">
+        <button aria-label="搜索"><SearchOutlined /></button>
+      </form>
+    </header>
       <nav class="travel-tabs discovery-page__types" aria-label="发现内容类型">
         <button v-for="kind in kinds" :key="kind.key" type="button"
           :class="['travel-tab', { 'is-active': !showRecommendations && contentType === kind.key }]"
@@ -9,7 +14,6 @@
         <button type="button" :class="['travel-tab', { 'is-active': showRecommendations }]"
           :aria-pressed="showRecommendations" @click="selectRecommendations">为你推荐</button>
       </nav>
-    </header>
     <div v-if="kindsError" class="travel-empty" role="alert">
       <p>{{ kindsError }}</p><button type="button" :disabled="kindsLoading" @click="loadDiscoveryKinds">{{ kindsLoading ? '正在加载类型…' : '重试加载类型' }}</button>
     </div>
@@ -55,7 +59,7 @@
       <CompassOutlined />
       <p>暂时没有找到相关旅行记录，换个关键词试试。</p>
     </div>
-    <section v-else class="discovery-grid" aria-label="旅行帖子列表">
+    <section v-else class="travel-feed" aria-label="旅行帖子列表">
       <PostPreview
         v-for="item in postPreviews"
         :key="item.id"
@@ -71,8 +75,8 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
-import { CompassOutlined } from '@ant-design/icons-vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { CompassOutlined, SearchOutlined } from '@ant-design/icons-vue'
 import PostDetail from "../../modules/post-detail/PostDetail.vue"
 import PostPreview from '../../components/travel/PostPreview.vue'
 import RecommendationPanel from '../../modules/recommendation/RecommendationPanel.vue'
@@ -120,6 +124,11 @@ const tabs = computed(() => [
 ])
 
 const searchStore = useSearchStore()
+const searchText = ref(searchStore.keyword)
+function submitSearch() {
+  searchStore.setKeyword(searchText.value.trim())
+  selectType(showRecommendations.value ? 'post' : contentType.value)
+}
 
 const releaseCursor = (cursor) => {
   if (cursor) axios.delete(`${baseUrl}/web/discovery/cursor`, { data: { cursor } }).catch(() => {})
@@ -209,20 +218,17 @@ const loadDiscoveryKinds = async () => {
 
 const selectTab = (tab) => {
   activeTabKey.value = tab.key
-  loadPosts(searchStore.keyword)
+  searchText.value = ''
+  if (searchStore.keyword) searchStore.setKeyword('')
+  loadPosts()
 }
 
 onMounted(() => {
   loadDiscoveryKinds()
   loadCategories()
-  loadPosts()
+  loadPosts(searchStore.keyword)
 })
 onBeforeUnmount(() => { disposed = true; postRequestSequence++; requestSequence++; releaseCursor(nextCursor.value); nextCursor.value = null })
-watch(() => searchStore.keyword, (newKeyword) => {
-  if (showRecommendations.value) return
-  if (contentType.value === 'post') loadPosts(newKeyword)
-  else loadDiscovery()
-})
 
 const showPostDetail = (item) => {
   selectedPostId.value = item.id || item.raw?.postId
@@ -241,7 +247,11 @@ const showPostId = (id) => { selectedPostId.value = id; detailOpen.value = true 
   margin-bottom: 20px;
 }
 
-.discovery-page__types { border: 0; gap: 20px; }
+.search { display: flex; border-radius: 24px; padding: 0 16px; background: var(--travel-color-bg-subtle); width: min(310px, 100%); }
+.search input, .search button { padding: 11px 0; font: inherit; border: 0; background: none; }
+.search input { min-width: 0; flex: 1; font-size: 14px; }
+.search button { cursor: pointer; width: 30px; }
+.discovery-page__types { margin-bottom: 16px; gap: 20px; }
 .discovery-page__tabs { border: 0; gap: 6px; margin-bottom: 24px; }
 .discovery-page__tabs .travel-tab { border-radius: 24px; padding: 9px 17px; font-size: 14px; }
 .discovery-page__tabs .travel-tab::after { display: none; }
@@ -251,35 +261,14 @@ const showPostId = (id) => { selectedPostId.value = id; detailOpen.value = true 
 .discovery-result { border: 1px solid var(--travel-color-border, #ddd); border-radius: 12px; padding: 20px; }
 .discovery-result h2 { font-size: 18px; overflow-wrap: anywhere; }
 
-.discovery-grid {
-  column-count: 4;
-  column-gap: 20px;
-}
-
 .travel-empty :deep(.anticon) {
   color: var(--travel-color-brand);
   font-size: 28px;
 }
 
-@media (max-width: 1239px) {
-  .discovery-grid {
-    column-count: 3;
-  }
-}
-
-@media (max-width: 959px) {
-  .discovery-grid {
-    column-count: 2;
-  }
-}
-
 @media (max-width: 600px) {
-  .discovery-heading { gap: 6px; margin-bottom: 12px; }
-  .discovery-grid { column-gap: 12px; }
+  .discovery-heading { gap: 8px; margin-bottom: 10px; }
+  .search { flex: 1; width: auto; min-width: 150px; }
   .discovery-page__tabs .travel-tab { padding: 8px 12px; }
-}
-
-@media (max-width: 359px) {
-  .discovery-grid { column-count: 1; }
 }
 </style>

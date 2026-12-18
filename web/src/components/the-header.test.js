@@ -8,14 +8,11 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ path: '/CardList' }),
+  useRoute: () => ({ path: '/itineraries/10' }),
   useRouter: () => ({ push: mocks.routerPush }),
 }))
 vi.mock('../store/index.js', () => ({
   default: { state: { member: mocks.member }, commit: vi.fn() },
-}))
-vi.mock('../store/search.js', () => ({
-  useSearchStore: () => ({ setKeyword: vi.fn() }),
 }))
 vi.mock('axios', async (importOriginal) => {
   const actual = await importOriginal()
@@ -32,30 +29,37 @@ vi.mock('./the-login.vue', () => ({
 
 import TheHeader from './the-header.vue'
 
-const LoginStub = {
-  template: '<div />',
-  setup(_, { expose }) {
-    expose({ showModal: mocks.loginShow })
+const render = () => mount(TheHeader, {
+  global: {
+    stubs: {
+      'a-dropdown': { template: '<div><slot /><slot name="overlay" /></div>' },
+      'a-menu': { template: '<div><slot /></div>' },
+      'a-menu-item': { template: '<button><slot /></button>' },
+      'a-menu-divider': true,
+      'a-avatar': { template: '<div><slot /></div>' },
+    },
   },
-}
+})
 
-describe('顶部快捷操作', () => {
-  it('不再重复提供发布和个人资料入口', () => {
-    const wrapper = mount(TheHeader, {
-      global: {
-        stubs: {
-          TheLogin: LoginStub,
-          'a-dropdown': { template: '<div><slot /><slot name="overlay" /></div>' },
-          'a-menu': { template: '<div><slot /></div>' },
-          'a-menu-item': { template: '<button><slot /></button>' },
-          'a-menu-divider': true,
-          'a-avatar': { template: '<div><slot /></div>' },
-        },
-      },
-    })
+describe('主导航', () => {
+  it('游客可以发现内容，受限入口打开登录框', async () => {
+    const wrapper = render()
+    const nav = wrapper.findAll('nav button')
+    expect(nav.map(b => b.text())).toEqual(['发现', '行程', '地图', '旅游助手'])
+    await nav[0].trigger('click')
+    expect(mocks.routerPush).toHaveBeenCalledWith('/CardList')
+    await wrapper.get('.publish').trigger('click')
+    expect(mocks.loginShow).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
 
-    expect(wrapper.find('.travel-header__publish').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('发布旅行')
-    expect(wrapper.text()).not.toContain('个人资料')
+  it('行程深链保持选中，账户菜单能进入收藏', async () => {
+    mocks.member.id = '42'
+    const wrapper = render()
+    expect(wrapper.get('[aria-current="page"]').text()).toBe('行程')
+    await wrapper.findAll('button').find(b => b.text() === '我的收藏').trigger('click')
+    expect(mocks.routerPush).toHaveBeenCalledWith('/FavoriteList')
+    wrapper.unmount()
+    delete mocks.member.id
   })
 })

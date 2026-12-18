@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('axios', () => ({ default: { get: mocks.get, delete: mocks.delete } }))
 vi.mock('../../store/search.js', () => ({
-  useSearchStore: () => ({ keyword: mocks.keyword }),
+  useSearchStore: () => ({ keyword: mocks.keyword, setKeyword(value) { this.keyword = value } }),
 }))
 vi.mock('../../utils/baseUrl', () => ({ BASE_URL: 'http://example.test' }))
 
@@ -41,6 +41,19 @@ describe('发现页分类视图', () => {
       }
       return Promise.resolve({ data: { success: true, content: [] } })
     })
+  })
+
+  it('从推荐页提交搜索后返回帖子，切换分类会清空关键词', async () => {
+    const wrapper = mount(CardList, { global: { stubs: { PostDetail: true, RecommendationPanel: true } } })
+    await flushPromises()
+    await findButton(wrapper, '为你推荐').trigger('click')
+    await wrapper.get('input').setValue(' 杭州 ')
+    await wrapper.get('form').trigger('submit')
+    expect(mocks.get).toHaveBeenLastCalledWith(expect.stringContaining('/post-search'), { params: { keyword: '杭州' } })
+    await findButton(wrapper, '城市漫游').trigger('click')
+    expect(wrapper.get('input').element.value).toBe('')
+    expect(mocks.get).toHaveBeenLastCalledWith(expect.stringContaining('/post-findAll'), expect.anything())
+    wrapper.unmount()
   })
 
   it('可以进入个性化推荐并返回社区帖子', async () => {

@@ -6,10 +6,12 @@
       @edit="goToEdit"
     />
 
-    <section class="profile-page__details travel-panel">
+    <nav class="travel-tabs" aria-label="我的旅行">
+      <router-link v-for="link in accountLinks.slice(2)" :key="link.path" class="travel-tab" :to="link.path">{{ link.label }}</router-link>
+    </nav>
+    <section class="profile-page__details">
       <header>
         <h2>个人资料</h2>
-        <p>这些信息会帮助其他旅行者更了解你。</p>
       </header>
       <dl>
         <div>
@@ -34,6 +36,7 @@
 </template>
 
 <script setup>
+import { accountLinks } from '../../components/accountLinks.js'
 import { computed, getCurrentInstance, ref, onMounted } from 'vue'
 import axios from 'axios'
 import { message } from 'ant-design-vue'
@@ -93,11 +96,13 @@ const formatDate = (isoDate) => {
 <style scoped>
 .profile-page {
   display: grid;
+  align-content: start;
   gap: 22px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .profile-page__details {
-  padding: 28px 32px;
+  padding-top: 10px;
 }
 
 .profile-page__details header {
@@ -110,10 +115,6 @@ const formatDate = (isoDate) => {
   margin: 0;
 }
 
-.profile-page__details header p {
-  color: var(--travel-color-text-secondary);
-  margin: 7px 0 0;
-}
 
 .profile-page__details dl {
   display: grid;
@@ -125,7 +126,8 @@ const formatDate = (isoDate) => {
   border-bottom: 1px solid var(--travel-color-border);
   display: grid;
   gap: 12px;
-  grid-template-columns: 90px 1fr;
+  overflow-wrap: anywhere;
+  grid-template-columns: 90px minmax(0, 1fr);
   padding: 20px 0;
 }
 

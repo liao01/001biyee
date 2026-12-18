@@ -136,7 +136,7 @@ onMounted(()=>load(0))
 onBeforeUnmount(()=>{ sequence++; clear() })
 </script>
 <style scoped>
-.governance { padding: 24px; overflow-wrap: anywhere; }
+.governance { overflow-wrap: anywhere; }
 header, footer { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
 h1 { margin:0 auto 0 0; font-size:24px; }
 .columns { display:grid; grid-template-columns:minmax(220px,300px) minmax(0,1fr); gap:24px; }

@@ -214,7 +214,7 @@ function handleClose() {
 .map-container {
   position: relative;
   width: 100%;
-  height: calc(100vh - var(--travel-header-height));
+  height: calc(100dvh - var(--travel-header-height));
   overflow: hidden;
   background: var(--travel-color-bg-subtle);
 }
@@ -297,7 +297,7 @@ function handleClose() {
   bottom: 40px; /* 放在右下角，避免遮挡视觉中心 */
   width: 400px;
   z-index: 999;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--travel-shadow-float);
   border-radius: 20px;
 }
 
@@ -319,9 +319,6 @@ function handleClose() {
 }
 
 @media (max-width: 767px) {
-  .map-container {
-    height: calc(100vh - 64px - 68px);
-  }
   .sidebar {
     bottom: auto;
     left: 12px;

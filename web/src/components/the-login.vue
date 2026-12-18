@@ -8,20 +8,22 @@
     <!-- 登录表单 -->
     <div v-if="activeTab === 'login'">
       <login @login-success="closeModal"></login>
-      <a @click="activeTab = 'register'">去注册</a> |
-      <a @click="activeTab = 'forgot'">忘记密码？</a>
+      <div class="login-links">
+        <button type="button" @click="activeTab = 'register'">去注册</button>
+        <button type="button" @click="activeTab = 'forgot'">忘记密码？</button>
+      </div>
     </div>
 
     <!-- 注册表单 -->
     <div v-if="activeTab === 'register'">
       <register></register>
-      <a @click="activeTab = 'login'">已有账号？去登录</a>
+      <button type="button" @click="activeTab = 'login'">已有账号？去登录</button>
     </div>
 
     <!-- 忘记密码表单 -->
     <div v-if="activeTab === 'forgot'">
       <forgot></forgot>
-      <a @click="activeTab = 'login'">返回登录</a>
+      <button type="button" @click="activeTab = 'login'">返回登录</button>
     </div>
   </a-modal>
 </template>
@@ -55,3 +57,8 @@ defineExpose({
   closeModal
 })
 </script>
+
+<style scoped>
+.login-links { display: flex; justify-content: space-between; max-width: 396px; margin: auto; }
+button { color: var(--travel-color-brand-strong); cursor: pointer; background: none; border: 0; padding: 6px 0; }
+</style>

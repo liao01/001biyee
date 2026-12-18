@@ -1,10 +1,10 @@
 :root {
-  --travel-color-brand: #ff3b4f;
-  --travel-color-brand-strong: #e9253b;
+  --travel-color-brand: #e7354f;
+  --travel-color-brand-strong: #c91e3c;
   --travel-color-brand-soft: #fff1f3;
   --travel-color-text: #17181c;
   --travel-color-text-secondary: #5f636d;
-  --travel-color-text-muted: #9398a3;
+  --travel-color-text-muted: #717681;
   --travel-color-bg: #ffffff;
   --travel-color-bg-subtle: #f6f7f9;
   --travel-color-border: #e8eaee;
@@ -21,10 +21,13 @@
   --travel-space-8: 32px;
   --travel-space-10: 40px;
   --travel-header-height: 72px;
-  --travel-sidebar-width: 232px;
-  --travel-content-max: 1440px;
+  --travel-content-max: 1280px;
   --travel-transition: 180ms ease;
   --travel-shadow-float: 0 16px 48px rgb(24 30 40 / 12%);
+}
+
+@media (max-width: 767px) {
+  :root { --travel-header-height: 100px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

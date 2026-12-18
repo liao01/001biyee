@@ -11,26 +11,21 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted } from 'vue'
 import ContentListPage from '../../components/travel/ContentListPage.vue'
 import { toPostPreview } from '../../components/travel/postPreviewAdapter.js'
 import axios from "axios"
 import {notification} from "ant-design-vue"
-import { useSearchStore } from "../../store/search.js"
 import { BASE_URL } from "../../utils/baseUrl";
 
 const baseUrl = BASE_URL+'/lyw'
 const postPreviews = ref([])
 const loading = ref(false)
 
-const searchStore = useSearchStore()
-
-// 通用加载函数
-const loadPosts = async (keyword = '') => {
+const loadPosts = async () => {
   loading.value = true
   try {
-    const url = keyword ? `${baseUrl}/web/post/post-search` : `${baseUrl}/web/userAction/favorite`
-    const { data } = await axios.get(url, { params: keyword ? { keyword } : {} })
+    const { data } = await axios.get(`${baseUrl}/web/userAction/favorite`)
     if (data.success) {
       postPreviews.value = (data.content || []).map(post => toPostPreview(post, { baseUrl }))
     } else {
@@ -43,14 +38,5 @@ const loadPosts = async (keyword = '') => {
   }
 }
 
-// 页面首次加载全部帖子
-onMounted(() => {
-  loadPosts()
-})
-
-// 监听全局搜索关键字变化
-watch(() => searchStore.keyword, (newKeyword) => {
-  loadPosts(newKeyword)
-})
-
+onMounted(loadPosts)
 </script>

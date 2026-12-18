@@ -1,0 +1,11 @@
+:root { --accent: #e7354f; }
+.admin-width { width: min(90%, 1280px); margin: auto; }
+.admin-page { padding: 36px 0 56px; color: #17181c; }
+.admin-page h1 { font-size: 26px; margin: 0; font-weight: 700; }
+.admin-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
+.admin-page .ant-table-wrapper { max-width: 100%; }
+@media (max-width: 767px) {
+  .admin-width { width: calc(100% - 32px); }
+  .admin-page { padding-top: 24px; }
+  .admin-page h1 { font-size: 22px; }
+}

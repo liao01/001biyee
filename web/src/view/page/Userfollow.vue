@@ -3,7 +3,6 @@
     <header class="travel-page__header">
       <div>
         <h1 class="travel-page__title">粉丝数据</h1>
-        <p class="travel-page__subtitle">了解哪些旅行内容正在建立新的连接。</p>
       </div>
     </header>
     <section class="travel-panel follow-page__panel">
@@ -16,21 +15,18 @@
         <a-statistic
             title="粉丝总数"
             :value="statistic.countFollowers || 0"
-            value-style="{ color: '#3f8600', fontWeight: 'bold', fontSize: '24px' }"
         />
       </a-col>
       <a-col :xs="24" :sm="8">
         <a-statistic
             title="昨日涨粉数量"
             :value="statistic.countYesterdayNew || 0"
-            value-style="{ color: '#1890ff', fontWeight: 'bold', fontSize: '24px' }"
         />
       </a-col>
       <a-col :xs="24" :sm="8">
         <a-statistic
             title="昨日掉粉数量"
             :value="statistic.countYesterdayUn || 0"
-            value-style="{ color: '#ff4d4f', fontWeight: 'bold', fontSize: '24px' }"
         />
       </a-col>
     </a-row>
@@ -38,12 +34,10 @@
     <div class="chart-container">
       <div id="getUserFollowTrendLast30Days" style="width: 100%; height: 300px;"></div>
     </div>
-    <br>
-    <br>
     <div class="card-header">
       <span class="card-title"><TeamOutlined /> 粉丝列表</span>
     </div>
-    <a-table
+    <a-table :scroll="{ x: 600 }"
         :dataSource="getFollowingListByUserId"
         :columns="columns"
         :loading="loading"
@@ -173,8 +167,8 @@ const render30Chart = (id, title, data30) => {
       smooth: true,
       symbol: 'circle',
       symbolSize: 6,
-      lineStyle: { width: 3, color: '#ff3b4f' },
-      itemStyle: { color: '#ff3b4f' },
+      lineStyle: { width: 3, color: '#e7354f' },
+      itemStyle: { color: '#e7354f' },
       areaStyle: { color: 'rgba(255,59,79,0.12)' }
     }]
   });

@@ -2,7 +2,7 @@
   <div class="travel-page author-page">
     <ProfileHeader :profile="profileData" :show-actions="false" />
 
-    <section class="author-page__content travel-panel">
+    <section class="author-page__content">
       <div class="travel-tabs author-page__tabs">
         <button
             :class="['travel-tab', { 'is-active': activeTab === 'note' }]"
@@ -18,25 +18,8 @@
       </div>
 
       <div v-if="!postList.length" class="travel-empty">这位旅行者还没有公开内容。</div>
-      <div v-else class="waterfall-wrapper">
-        <Waterfall
-            :list="postList"
-            :width="280"
-            :gutter="16"
-            :has-around-gutter="true"
-            background-color="transparent"
-        >
-          <template #item="{ item }">
-            <a-card hoverable class="post-preview" @click="showPostDetail(item)">
-              <template #cover>
-                <img :src="baseUrl + item.raw.imageUrls?.split(',')[0]" :alt="item.title">
-              </template>
-              <a-card-meta :title="item.title">
-                <template #description>{{ item.description }}</template>
-              </a-card-meta>
-            </a-card>
-          </template>
-        </Waterfall>
+      <div v-else class="travel-feed">
+        <PostPreview v-for="post in postList" :key="post.id" compact :post="post" @open="showPostDetail" />
       </div>
     </section>
 
@@ -50,13 +33,13 @@ import { computed, ref, watch } from 'vue'
 import {message, notification} from 'ant-design-vue'
 import axios from 'axios'
 import { useRoute } from 'vue-router'
-import {Waterfall} from "vue-waterfall-plugin-next";
+import PostPreview from '../../components/travel/PostPreview.vue'
+import { toPostPreview } from '../../components/travel/postPreviewAdapter.js'
 import PostDetail from "../../modules/post-detail/PostDetail.vue";
 import ProfileHeader from '../../components/travel/ProfileHeader.vue'
 import { BASE_URL } from "../../utils/baseUrl";
 
 const baseUrl = BASE_URL+'/lyw'
-const defaultAvatar = ''
 const route = useRoute()
 // 用户数据
 const user = ref({})
@@ -68,7 +51,6 @@ const likecount = ref(0)
 const following = ref({})
 const activeTab = ref('note')
 
-const MAX_LENGTH = 10
 const statistic = ref({});
 const profileData = computed(() => ({
   name: user.value.username || user.value.name || '旅行者',
@@ -113,13 +95,7 @@ const fetchUserPosts = async () => {
     });
     const data = response.data;
     if (data.success) {
-      postList.value = (data.content || []).map(post => ({
-        raw: post,
-        title: post.postTitle,
-        description: post.postContent.length > MAX_LENGTH ? post.postContent.substring(0, MAX_LENGTH) + '...' : post.postContent,
-        membername: post.postMembername,
-        postTime: post.postTime
-      }));
+      postList.value = (data.content || []).map(post => toPostPreview(post, { baseUrl }))
     } else {
       message.error(data.message);
     }
@@ -136,13 +112,7 @@ const fetchUserFavorites = async () => {
     });
     const data = response.data;
     if (data.success) {
-      postList.value = (data.content || []).map(post => ({
-        raw: post,
-        title: post.postTitle,
-        description: post.postContent.length > MAX_LENGTH ? post.postContent.substring(0, MAX_LENGTH) + '...' : post.postContent,
-        membername: post.postMembername,
-        postTime: post.postTime
-      }));
+      postList.value = (data.content || []).map(post => toPostPreview(post, { baseUrl }))
     } else {
       message.error(data.message);
     }
@@ -209,7 +179,7 @@ const loadAuthorPage = () => {
 watch(() => route.params.authorId, loadAuthorPage, { immediate: true })
 
 const showPostDetail = (item) => {
-  selectedPostId.value = item.raw.postId
+  selectedPostId.value = item.id
   detailOpen.value = true
 }
 </script>
@@ -217,36 +187,10 @@ const showPostDetail = (item) => {
 <style scoped>
 .author-page {
   display: grid;
+  align-content: start;
   gap: 22px;
 }
 
-.author-page__content {
-  overflow: hidden;
-}
-
-.author-page__tabs {
-  padding: 0 26px;
-}
-
-.waterfall-wrapper {
-  padding: 24px 24px 40px;
-}
-
-.post-preview {
-  border: 1px solid var(--travel-color-border) !important;
-  border-radius: 12px !important;
-  overflow: hidden;
-  box-shadow: none !important;
-  transition: transform var(--travel-transition), box-shadow var(--travel-transition) !important;
-}
-
-.post-preview:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 28px rgb(24 30 40 / 8%) !important;
-}
-
-:deep(.ant-card-cover img) {
-  border-radius: 12px 12px 0 0;
-}
-
+.author-page__content { min-width: 0; }
+.author-page__tabs { margin-bottom: 24px; }
 </style>

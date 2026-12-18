@@ -123,7 +123,6 @@ onBeforeUnmount(() => { disposed = true; historySequence++; loadSequence++; queu
 </script>
 
 <style scoped>
-.review-page { padding: 24px; }
 .review-header { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 24px; }
 h1 { font-size: 24px; margin: 0 0 8px; } h2 { font-size: 20px; } h3 { margin: 22px 0 8px; font-size: 16px; }
 .review-header p { color: #555; margin: 0; } .notice { margin-bottom: 16px; }

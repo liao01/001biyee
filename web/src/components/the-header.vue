@@ -1,93 +1,85 @@
 <template>
   <header class="travel-header">
-    <button class="travel-header__brand" type="button" aria-label="返回发现页" @click="router.push('/')">
-      <span class="travel-header__mark"><CompassFilled /></span>
-      <span class="travel-header__brand-name">旅分享</span>
-    </button>
-
-    <div class="travel-header__search-zone">
-      <label
-        v-if="showSearch"
-        :class="['travel-search', { 'is-focused': isSearchFocused }]"
-      >
-        <SearchOutlined class="travel-search__icon" />
-        <input
-          v-model="searchText"
-          class="travel-search__input"
-          placeholder="搜索目的地、攻略..."
-          @focus="isSearchFocused = true"
-          @blur="isSearchFocused = false"
-          @keyup.enter="onSearch(searchText)"
-        >
-        <button class="travel-search__button" type="button" @click="onSearch(searchText)">搜索</button>
-      </label>
-    </div>
-
-    <nav class="travel-header__actions" aria-label="快捷操作">
-      <button v-if="logoutError" type="button" :disabled="loggingOut" @click="logout" title="服务器会话尚未撤销">重试退出</button>
-      <a-dropdown :trigger="['click']" placement="bottomRight">
-        <button class="user-trigger" type="button" :aria-label="member.id ? '打开账户菜单' : '登录'">
-          <a-avatar :src="avatarUrl" :size="36">
-            <template #icon><UserOutlined /></template>
-          </a-avatar>
-          <span class="username">{{ member.id ? (member.name || '旅行者') : '登录' }}</span>
-          <DownOutlined class="drop-icon" />
-        </button>
-        <template #overlay>
-          <a-menu class="user-dropdown-menu">
-            <template v-if="member.id">
-              <a-menu-item @click="goToEdit"><EditOutlined /> 修改资料</a-menu-item>
-              <a-menu-item @click="router.push('/notices')">举报与申诉</a-menu-item>
+    <div class="travel-header__inner">
+      <button class="brand" type="button" aria-label="返回发现页" @click="router.push('/')">
+        <CompassFilled />旅分享
+      </button>
+      <nav aria-label="主导航">
+        <button v-for="item in destinations" :key="item.path" type="button"
+          :aria-current="isCurrent(item.path) ? 'page' : undefined"
+          @click="navigate(item.path)">{{ item.label }}</button>
+      </nav>
+      <div class="actions">
+        <button class="publish" type="button" @click="navigate('/uploadPost')"><PlusOutlined /> 发布</button>
+        <button v-if="logoutError" type="button" :disabled="loggingOut" @click="logout">重试退出</button>
+        <a-dropdown v-if="member.id" :trigger="['click']" placement="bottomRight">
+          <button class="account" type="button" aria-label="打开账户菜单">
+            <a-avatar :src="avatarUrl" :size="34"><template #icon><UserOutlined /></template></a-avatar>
+            <span class="username">{{ member.name || '旅行者' }}</span>
+            <DownOutlined />
+          </button>
+          <template #overlay>
+            <a-menu>
+              <a-menu-item v-for="link in accountLinks" :key="link.path" @click="navigate(link.path)">
+                {{ link.label }}
+              </a-menu-item>
               <a-menu-divider />
-              <a-menu-item @click="logout" :disabled="loggingOut" danger><LogoutOutlined /> 退出登录</a-menu-item>
-            </template>
-            <template v-else>
-              <a-menu-item @click="showLogin"><LoginOutlined /> 立即登录</a-menu-item>
-            </template>
-          </a-menu>
-        </template>
-      </a-dropdown>
-    </nav>
+              <a-menu-item key="logout" :disabled="loggingOut" danger @click="logout"><LogoutOutlined /> 退出登录</a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
+        <button v-else type="button" class="login" @click="showLogin">登录</button>
+      </div>
+    </div>
     <TheLogin ref="loginRef" />
   </header>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import {
-  DownOutlined, SearchOutlined, UserOutlined,
-  LogoutOutlined, EditOutlined, LoginOutlined, CompassFilled
-} from '@ant-design/icons-vue'
+import { DownOutlined, UserOutlined, LogoutOutlined, PlusOutlined, CompassFilled } from '@ant-design/icons-vue'
+import { accountLinks } from './accountLinks.js'
 import { message } from 'ant-design-vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from "axios"
 import store from '../store/index.js'
-import { useSearchStore } from '../store/search.js'
 import TheLogin from './the-login.vue'
 import { BASE_URL } from "../utils/baseUrl";
 import { useIdentity } from '../modules/identity/identityContext.js'
 
 const router = useRouter()
 const route = useRoute()
-const searchStore = useSearchStore()
 const { identitySession } = useIdentity()
 const loggingOut = ref(false)
 const logoutError = ref(false)
 
 const loginRef = ref(null)
-const searchText = ref('')
-const isSearchFocused = ref(false)
 const avatarUrl = ref('')
 let heartTimer = null
 
 const member = computed(() => store.state.member)
-const showSearch = computed(() => route.path === '/CardList')
+const destinations = [
+  { path: '/CardList', label: '发现' },
+  { path: '/itineraries', label: '行程' },
+  { path: '/Map', label: '地图' },
+  { path: '/ai2', label: '旅游助手' },
+]
+
+function isCurrent(path) {
+  return route.path.toLowerCase() === path.toLowerCase() ||
+    (path === '/itineraries' && /^\/(public-)?itineraries\//.test(route.path))
+}
+
+function navigate(path) {
+  if (path !== '/CardList' && !member.value.id) return showLogin()
+  router.push(path)
+}
 
 const fetchAvatar = async () => {
   if (!member.value?.id) return
   try {
     const { data } = await axios.get(BASE_URL+"/lyw/web/UserProFile/findAvatarUser")
-    if (data.success) avatarUrl.value = BASE_URL+`/lyw${data.content}`
+    if (data.success && data.content) avatarUrl.value = BASE_URL+`/lyw${data.content}`
   } catch (e) { console.error("Avatar error") }
 }
 
@@ -105,8 +97,6 @@ const logout = async () => {
     message.error('本地身份已清除，但服务器会话撤销失败，请重试退出')
   } finally { loggingOut.value = false }
 }
-const onSearch = (val) => { searchStore.setKeyword(val) }
-const goToEdit = () => router.push('/UserDetail')
 
 watch(() => member.value?.id, (memberId) => {
   if (memberId) {
@@ -125,166 +115,54 @@ onBeforeUnmount(() => { if (heartTimer) clearInterval(heartTimer); delete window
 
 <style scoped>
 .travel-header {
-  align-items: center;
-  background: rgb(255 255 255 / 96%);
-  border-bottom: 1px solid var(--travel-color-border);
-  display: grid;
-  gap: 24px;
-  grid-template-columns: var(--travel-sidebar-width) minmax(260px, 640px) 1fr;
-  height: var(--travel-header-height);
-  padding: 0 28px 0 24px;
-}
-
-.travel-header__brand {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--travel-color-text);
-  cursor: pointer;
-  display: flex;
-  gap: 11px;
-  justify-self: start;
-  padding: 0;
-}
-
-.travel-header__mark {
-  align-items: center;
-  background: var(--travel-color-brand);
-  border-radius: 9px 9px 9px 3px;
-  color: #fff;
-  display: flex;
-  font-size: 17px;
-  height: 34px;
-  justify-content: center;
-  transform: rotate(-6deg);
-  width: 34px;
-}
-
-.travel-header__brand-name {
-  font-size: 21px;
-  font-weight: 760;
-  letter-spacing: -.04em;
-}
-
-.travel-header__search-zone {
-  min-width: 0;
-}
-
-.travel-search {
-  align-items: center;
-  background: var(--travel-color-bg-subtle);
-  border: 1px solid transparent;
-  border-radius: 12px;
-  display: flex;
-  height: 42px;
-  max-width: 600px;
-  padding-left: 14px;
-  transition: border-color var(--travel-transition), background var(--travel-transition);
-}
-
-.travel-search.is-focused {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 200;
   background: #fff;
-  border-color: var(--travel-color-brand);
+  border-bottom: 1px solid var(--travel-color-border);
 }
-
-.travel-search__icon {
-  color: var(--travel-color-text-muted);
-  font-size: 16px;
-}
-
-.travel-search__input {
-  background: transparent;
-  border: 0;
-  color: var(--travel-color-text);
-  flex: 1;
-  font-size: 14px;
-  height: 100%;
-  min-width: 0;
-  outline: none;
-  padding: 0 12px;
-}
-
-.travel-search__button {
-  background: transparent;
-  border: 0;
-  color: var(--travel-color-brand);
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 650;
-  height: 100%;
-  padding: 0 14px;
-}
-
-.travel-header__actions {
+.travel-header__inner {
+  width: min(90%, var(--travel-content-max));
+  height: calc(var(--travel-header-height) - 1px);
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  display: flex;
-  gap: 14px;
-  justify-self: end;
 }
-
-.user-trigger {
-  align-items: center;
+button, .actions, nav { display: flex; align-items: center; gap: 8px; }
+button {
+  border: 0;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  color: var(--travel-color-text);
   cursor: pointer;
-  display: flex;
-  gap: 8px;
-  padding: 3px 7px;
-  transition: background var(--travel-transition), border-color var(--travel-transition);
+  font: inherit;
+  color: var(--travel-color-text-secondary);
+  border-radius: 24px;
+  white-space: nowrap;
+  padding: 10px 16px;
 }
-
-.user-trigger:hover {
-  background: var(--travel-color-bg-subtle);
-  border-color: var(--travel-color-border);
-}
-
-.username {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.drop-icon {
-  color: var(--travel-color-text-muted);
-  font-size: 11px;
-}
-
+button:hover, button[aria-current] { color: var(--travel-color-brand-strong); background: var(--travel-color-brand-soft); }
+button[aria-current] { font-weight: 650; }
+.brand { justify-self: start; padding: 0; font-size: 21px; font-weight: 750; color: var(--travel-color-text); }
+.brand .anticon { font-size: 32px; color: var(--travel-color-brand); }
+.actions { justify-self: end; font-size: 14px; gap: 16px; }
+.publish { background: var(--travel-color-brand); color: white; padding: 9px 16px; font-weight: 600; }
+.publish:hover { background: var(--travel-color-brand-strong); color: white; }
+.account { color: var(--travel-color-text); padding: 3px; }
+.account .ant-avatar { background: var(--travel-color-brand-soft); color: var(--travel-color-brand); }
+.account > .anticon { font-size: 11px; }
+.username { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1099px) {
-  .travel-header {
-    grid-template-columns: 168px minmax(240px, 1fr) auto;
-    padding-inline: 18px;
-  }
-
-  .username,
-  .drop-icon {
-    display: none;
-  }
+  .username, .account > .anticon { display: none; }
+  nav { gap: 2px; }
+  nav button { padding: 10px 12px; }
+  .actions { gap: 6px; }
 }
-
 @media (max-width: 767px) {
-  .travel-header {
-    gap: 12px;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    height: 64px;
-    padding: 0 14px;
-  }
-
-  .travel-header__brand-name {
-    display: none;
-  }
-
-  .travel-header__search-zone {
-    display: block;
-  }
-
-  .travel-search {
-    border-radius: 10px;
-    height: 38px;
-  }
-
-  .travel-search__button {
-    display: none;
-  }
+  .travel-header__inner { width: 100%; padding: 0 16px; grid-template-columns: auto 1fr; grid-template-rows: 56px 1fr; }
+  .brand { font-size: 18px; }
+  .brand .anticon { font-size: 26px; }
+  nav { grid-column: 1/-1; grid-row: 2; justify-content: space-around; }
+  nav button { padding: 8px 12px; font-size: 14px; }
+  .publish, .login { padding: 8px 10px; }
 }
 </style>

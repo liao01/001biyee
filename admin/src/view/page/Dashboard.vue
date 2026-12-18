@@ -1,8 +1,7 @@
 <template>
-  <main class="dashboard">
+  <div class="dashboard">
     <header>
       <div>
-        <small>管理后台</small>
         <h1>运营概览</h1>
       </div>
       <div class="range" role="group" aria-label="发帖趋势范围">
@@ -11,6 +10,7 @@
       </div>
     </header>
 
+    <p v-if="metricsFailed" class="notice" role="status">部分指标未能加载，请检查登录状态后刷新。</p>
     <dl class="metrics">
       <div v-for="metric in metrics" :key="metric.key">
         <dt>{{ metric.label }}</dt>
@@ -36,13 +36,12 @@
         <div class="summary"><span>{{ series[0].date }}</span><span>{{ series.at(-1).date }}</span></div>
       </template>
     </section>
-  </main>
+  </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import axios from 'axios'
-import { message } from 'ant-design-vue'
 import { BASE_URL } from '../../utils/baseUrl'
 
 const metrics = [
@@ -54,6 +53,7 @@ const metrics = [
   { key: 'totalCount', label: '用户总数', path: 'UserCount' },
 ]
 const values = ref({})
+const metricsFailed = ref(false)
 const trend = ref([])
 const chartStatus = ref('正在加载发帖趋势…')
 const days = ref(30)
@@ -70,10 +70,10 @@ async function report(path) {
 }
 
 onMounted(async () => {
-  for (const { key, path, label } of metrics) {
+  for (const { key, path } of metrics) {
     report(path)
       .then(result => { values.value[key] = result[key] })
-      .catch(() => message.error(label + '加载失败'))
+      .catch(() => { metricsFailed.value = true })
   }
   try {
     const result = await report('postCount30Days')
@@ -87,22 +87,18 @@ onMounted(async () => {
 
 <style scoped>
 .dashboard {
-  --accent: #126659;
-  color: #192e2c;
-  background: #f5f8f7;
-  padding: clamp(14px, 2vw, 32px);
-  border-radius: 18px;
   container-type: inline-size;
 }
 header, .summary, .bars, .range { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 header, .summary { flex-wrap: wrap; }
-small, dt, .summary { color: #586c67; font-size: 14px; }
+.notice { margin: 16px 0 0; color: #a73931; }
+dt, .summary { color: #616572; font-size: 14px; }
 h1 { margin: 6px 0 0; font-size: 32px; }
 h2 { margin: 0 0 18px; font-size: 22px; }
 button { background: white; border: 0; cursor: pointer; }
 .range button { padding: 9px 18px; border-radius: 24px; }
 .range button[aria-pressed=true] { color: white; background: var(--accent); }
-.metrics, section { background: white; padding: clamp(16px, 3cqw, 40px); border-radius: 18px; }
+.metrics, section { border: 1px solid #eee; padding: clamp(16px, 3cqw, 40px); border-radius: 18px; }
 .metrics { margin: 24px 0 18px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; }
 dd { margin: 8px 0 0; font-size: clamp(21px, 2.5cqw, 32px); font-weight: 700; overflow-wrap: anywhere; }
 .metrics div:first-child dd, strong { color: var(--accent); }
@@ -114,9 +110,9 @@ dd { margin: 8px 0 0; font-size: clamp(21px, 2.5cqw, 32px); font-weight: 700; ov
   border-bottom: 1px solid #dce6e3;
 }
 .bars button { display: flex; align-items: end; justify-content: center; flex: 1; height: 100%; padding: 0; background: transparent; }
-.bars span { width: 72%; max-width: 80px; border-radius: 6px 6px 0 0; background: #79bbad; }
+.bars span { width: 72%; max-width: 80px; border-radius: 6px 6px 0 0; background: #f8aeb8; }
 .bars [aria-pressed=true] span { background: var(--accent); }
-.bars [aria-pressed=true] { background: #12665909; }
+.bars [aria-pressed=true] { background: #fff3f5; }
 @container (max-width: 880px) { .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (max-width: 480px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }

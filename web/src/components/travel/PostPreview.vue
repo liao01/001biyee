@@ -156,14 +156,18 @@ const formatDate = (value) => {
   white-space: nowrap;
 }
 
-.compact { margin-bottom: 20px; }
+.compact { margin-bottom: 28px; }
+.compact .post-card__action { border: 0; border-radius: 0; box-shadow: none; transform: none; }
+.compact .post-card__media { border-radius: var(--travel-radius-lg); }
+.compact .post-card__body { padding: 12px 2px 0; }
+.compact .post-card__body:first-child { background: var(--travel-color-bg-subtle); padding: 20px; border-radius: var(--travel-radius-lg); }
+.compact .post-card__action:hover h2 { color: var(--travel-color-brand-strong); }
 .compact:nth-child(3n + 2) .post-card__media { aspect-ratio: 1; }
 .compact small { display: block; margin-bottom: 6px; color: var(--travel-color-text-secondary); }
 .compact h2 { overflow-wrap: anywhere; }
 .compact .post-card__meta { margin-top: 8px; color: var(--travel-color-text-secondary); flex-wrap: wrap; gap: 4px; }
 @media (max-width: 600px) {
-  .compact { margin-bottom: 12px; }
-  .compact .post-card__body { padding: 10px; }
+  .compact { margin-bottom: 20px; }
   .compact h2 { font-size: 15px; }
 }
 </style>

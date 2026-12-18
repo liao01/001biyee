@@ -1,5 +1,4 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { h } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AuthorDetail from './AuthorDetail.vue'
@@ -19,25 +18,12 @@ vi.mock('axios', () => ({
 
 import axios from 'axios'
 
-const WaterfallStub = {
-  props: ['list'],
-  setup(props, { slots }) {
-    return () => h('div', props.list.map((item) => slots.item?.({ item })))
-  },
-}
-
 const pageStubs = {
-  Waterfall: WaterfallStub,
   PostDetail: {
     props: ['open', 'postId'],
     emits: ['update:open'],
     template: '<div data-testid="shared-post-detail" :data-open="String(open)" :data-post-id="String(postId)" />',
   },
-  'a-card': {
-    emits: ['click'],
-    template: '<button type="button" class="post-preview" @click="$emit(\'click\')"><slot name="cover" /><slot /></button>',
-  },
-  'a-card-meta': true,
   'a-avatar': true,
   'a-button': true,
   'a-descriptions': true,
@@ -100,7 +86,7 @@ describe('作者详情路由', () => {
     })
     await flushPromises()
 
-    await wrapper.get('.post-preview').trigger('click')
+    await wrapper.get('.custom-card').trigger('click')
 
     const detail = wrapper.get('[data-testid="shared-post-detail"]')
     expect(detail.attributes('data-open')).toBe('true')

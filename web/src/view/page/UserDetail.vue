@@ -3,7 +3,6 @@
     <header class="travel-page__header">
       <div>
         <h1 class="travel-page__title">编辑个人资料</h1>
-        <p class="travel-page__subtitle">完善旅行者身份，让交流更有温度。</p>
       </div>
     </header>
     <section class="travel-panel edit-profile-page__form">
@@ -174,6 +173,7 @@ const onReset = () => {
 </script>
 
 <style scoped>
+.edit-profile-page { max-width: 760px; }
 .edit-profile-page__form {
   max-width: 760px;
   padding: 30px 34px;

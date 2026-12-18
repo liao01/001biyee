@@ -1,82 +1,55 @@
 <template>
-  <a-layout style="min-height: 100vh">
-    <the-sider></the-sider>
-    <a-layout>
-      <a-layout-header class="app-header">
-        <div class="header-content">
-          <span class="welcome-message">欢迎回来，{{ user.loginName || '未登录' }}</span>&nbsp;&nbsp;
-          <router-link to="/login">
-            退出登录
-          </router-link>
-        </div>
-      </a-layout-header>
-
-      <a-layout-content style="margin: 0 16px">
-        <a-breadcrumb style="margin: 16px 0">
-        </a-breadcrumb>
-
-        <div class="content-wrapper">
-          <router-view />
-        </div>
-      </a-layout-content>
-
-      <a-layout-footer class="app-footer">
-        © {{ new Date().getFullYear() }} [基于Spring Boot技术的旅游信息分享平台设计与实现 ]. All Rights Reserved.
-      </a-layout-footer>
-    </a-layout>
-  </a-layout>
+  <header class="admin-header">
+    <div class="admin-width">
+      <router-link class="brand" to="/home/dashboard"><CompassFilled />旅分享 · 管理</router-link>
+      <nav aria-label="后台导航">
+        <router-link v-for="[path, label] in links" :key="path" :to="'/home/' + path"
+          :class="{ related: path === 'LocationAdmin' && $route.path === '/home/uploadMap' }">
+          {{ label }}
+        </router-link>
+      </nav>
+      <div class="account">
+        <span>{{ store.state.user.loginName }}</span>
+        <button type="button" @click="logout">退出登录</button>
+      </div>
+    </div>
+  </header>
+  <main class="admin-width admin-page"><router-view /></main>
 </template>
 
 <script setup>
-import TheSider from "../components/the-sider.vue";
-import {computed} from "vue";
-import store from "../store/index.js";
+import { CompassFilled } from '@ant-design/icons-vue'
+import { useRouter } from 'vue-router'
+import store from '../store/index.js'
 
-// 当前登录用户，直接依赖 Vuex
-const user = computed(() => store.state.user)
+const router = useRouter()
+const links = [
+  ['dashboard', '概览'], ['moderation', '内容审核'], ['governance', '举报与申诉'],
+  ['UserManagement', '用户管理'], ['LocationAdmin', '地点管理'], ['operations', 'AI 运营'],
+]
+function logout() {
+  store.commit('clearMember')
+  router.replace('/login')
+}
 </script>
 
 <style scoped>
-/* 保持上一个回答中的所有美化样式，以确保页面美观度 */
-.app-header {
-  background: #fff;
-  padding: 0 24px;
-  height: 64px;
-  line-height: 64px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  z-index: 10;
-}
-
-.header-content {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-}
-
-.welcome-message {
-  font-size: 14px;
-  color: #555;
-}
-
-.content-wrapper {
-  padding: 24px;
-  background: #fff;
-  min-height: 360px;
-  border-radius: 8px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-.app-footer {
-  text-align: center;
-  color: #8c8c8c;
-  padding: 16px 50px;
-  font-size: 13px;
-}
-
-.site-layout .site-layout-background {
-  background: #fff;
-}
-[data-theme='dark'] .site-layout .site-layout-background {
-  background: #141414;
+.admin-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid #eee; background: white; }
+.admin-header > div, nav, .brand, .account { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.admin-header > div { justify-content: space-between; }
+.admin-header a { text-decoration: none; }
+.brand { font-size: 18px; font-weight: 700; color: #17181c; }
+.brand .anticon { color: var(--accent); font-size: 27px; }
+.account span { max-width: 10ch; overflow: hidden; text-overflow: ellipsis; }
+nav { gap: clamp(16px, 2vw, 32px); overflow-x: auto; }
+button, nav a { color: #616572; background: none; border: 0; cursor: pointer; padding: 0; }
+nav a { line-height: 70px; border-bottom: 2px solid transparent; }
+nav .router-link-active, nav .related { color: #17181c; font-weight: 650; border-color: var(--accent); }
+button:hover, nav a:hover { color: var(--accent); }
+@media (max-width: 980px) {
+  .admin-header > div { flex-wrap: wrap; padding-top: 14px; gap: 6px; }
+  nav { order: 3; width: 100%; justify-content: space-between; }
+  nav a { line-height: 42px; }
+  .account span { display: none; }
 }
 </style>

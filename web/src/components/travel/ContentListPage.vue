@@ -5,13 +5,16 @@
         <h1 class="travel-page__title">{{ title }}</h1>
         <p v-if="subtitle" class="travel-page__subtitle">{{ subtitle }}</p>
       </div>
+      <input v-if="posts?.length" v-model="keyword" class="list-search" type="search"
+        :aria-label="'搜索' + title" :placeholder="'搜索' + title">
     </header>
 
     <div v-if="loading" class="travel-empty">{{ loadingText }}</div>
     <div v-else-if="!hasContent" class="travel-empty">{{ emptyText }}</div>
-    <section v-else-if="usesPostPreviews" class="content-list-page__grid" :aria-label="listLabel">
-      <PostPreview
-        v-for="post in posts"
+    <p v-else-if="usesPostPreviews && !visiblePosts.length" class="travel-empty">没有匹配的旅行记录。</p>
+    <section v-else-if="usesPostPreviews" class="travel-feed" :aria-label="listLabel">
+      <PostPreview compact
+        v-for="post in visiblePosts"
         :key="post.id"
         :post="post"
         @open="openPostDetail"
@@ -45,6 +48,14 @@ const hasContent = computed(() => (
   usesPostPreviews.value ? props.posts.length > 0 : props.hasCustomContent
 ))
 
+const keyword = ref('')
+const visiblePosts = computed(() => {
+  const query = keyword.value.trim().toLowerCase()
+  if (!query) return props.posts
+  return props.posts.filter(post => [post.title, post.author, post.raw?.postContent]
+    .some(value => value?.toLowerCase().includes(query)))
+})
+
 const selectedPostId = ref(null)
 const detailOpen = ref(false)
 
@@ -55,20 +66,5 @@ const openPostDetail = (post) => {
 </script>
 
 <style scoped>
-.content-list-page__grid {
-  column-count: 4;
-  column-gap: 22px;
-}
-
-@media (max-width: 1399px) {
-  .content-list-page__grid { column-count: 3; }
-}
-
-@media (max-width: 999px) {
-  .content-list-page__grid { column-count: 2; }
-}
-
-@media (max-width: 560px) {
-  .content-list-page__grid { column-count: 1; }
-}
+.list-search { min-width: 0; width: min(100%, 290px); background: var(--travel-color-bg-subtle); border: 0; border-radius: 24px; padding: 12px 18px; }
 </style>

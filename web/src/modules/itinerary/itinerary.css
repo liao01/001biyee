@@ -2,9 +2,6 @@
   --itinerary-danger: #b42318;
   --itinerary-warning-bg: #fff8e6;
   --itinerary-warning-border: #f4c95d;
-  background:
-    radial-gradient(circle at 92% 0%, var(--travel-color-brand-soft), transparent 28rem),
-    var(--travel-color-bg);
 }
 
 .itinerary-page--narrow {
@@ -80,7 +77,6 @@
 
 .itinerary-card:hover {
   border-color: #d6b7bc;
-  box-shadow: 0 12px 32px rgb(24 30 40 / 9%);
   transform: translateY(-2px);
 }
 

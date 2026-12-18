@@ -69,28 +69,15 @@ const formatNumber = (value) => new Intl.NumberFormat('zh-CN').format(Number(val
 .profile-header {
   align-items: center;
   background: #fff;
-  border: 1px solid var(--travel-color-border);
-  border-radius: var(--travel-radius-lg);
   display: grid;
   gap: 28px;
   grid-template-columns: minmax(280px, 1fr) auto auto;
-  min-height: 210px;
+  min-height: 160px;
   overflow: hidden;
-  padding: 34px 38px;
+  padding: 20px 0;
   position: relative;
 }
 
-.profile-header::after {
-  border: 1px dashed rgb(255 59 79 / 28%);
-  border-radius: 50%;
-  content: '';
-  height: 190px;
-  pointer-events: none;
-  position: absolute;
-  right: 10%;
-  top: -92px;
-  width: 360px;
-}
 
 .profile-header__identity {
   align-items: center;
@@ -190,7 +177,7 @@ const formatNumber = (value) => new Intl.NumberFormat('zh-CN').format(Number(val
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    padding: 24px;
+    padding: 12px 0;
   }
 
   .profile-header__avatar {
