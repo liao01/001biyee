@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -157,6 +158,24 @@ class DeploymentComposeContractTests(unittest.TestCase):
         self.assertIn("COPY --chmod=755 deploy/frontend/40-runtime-config.sh", dockerfile)
         self.assertIn("/etc/nginx/templates/default.conf.template", dockerfile)
 
+
+    def test_frontend_revalidates_pages_and_caches_only_hashed_assets(self):
+        nginx_template = FRONTEND_NGINX_TEMPLATE.read_text(encoding="utf-8")
+
+        for app in ("travel", "travel-admin"):
+            page_block = re.search(
+                rf"location /{app}/ \{{(.*?)\}}", nginx_template, re.S
+            )
+            asset_block = re.search(
+                rf"location /{app}/assets/ \{{(.*?)\}}", nginx_template, re.S
+            )
+            self.assertIsNotNone(page_block, app)
+            self.assertIsNotNone(asset_block, app)
+            self.assertIn('add_header Cache-Control "no-cache" always;', page_block.group(1))
+            self.assertIn(f"/{app}/index.html", page_block.group(1))
+            self.assertIn("immutable", asset_block.group(1))
+            self.assertIn("try_files $uri =404;", asset_block.group(1))
+            self.assertNotIn("index.html", asset_block.group(1))
 
 if __name__ == "__main__":
     unittest.main()
