@@ -17,6 +17,7 @@
         <button v-if="safeError.retry" class="travel-secondary-button" type="button" @click="retryAction">重试</button>
       </div>
       <div v-if="notice" class="planning-notice" role="status" aria-live="polite">{{ notice }}</div>
+      <p v-if="validationError" class="planning-error" role="alert">{{ validationError }}</p>
       <div v-if="state.status === 'generating'" class="planning-generating" role="status" aria-live="polite" aria-busy="true">
         <span class="planning-spinner" aria-hidden="true" />
         <div><strong>正在结合参考知识生成建议</strong><p>通常需要几秒钟，请保持此页面打开。</p></div>
@@ -68,6 +69,7 @@ const planning = createItineraryPlanning({
 const state = planning.state
 const loading = ref(true)
 const notice = ref('')
+const validationError = ref('')
 const lastAction = ref(null)
 const defaultDraft = () => ({
   startDate: props.itinerary.startDate,
@@ -95,6 +97,7 @@ const errors = {
   TIME_CONFLICT: ['建议未通过校验', '建议中存在时间冲突，请调整需求后重新生成。'],
   BUDGET_EXCEEDED: ['建议超出预算', '请提高预算或调整偏好后重新生成。'],
   INVALID_SELECTION: ['所选建议缺少依赖', '请保留提示的依赖项后再确认。'],
+  INVALID_REQUEST: ['需求未通过校验', '请检查日期、预算、同行人数、偏好和目的地后重试，正式行程没有被修改。'],
 }
 const safeError = computed(() => {
   if (!state.error) return null
@@ -137,7 +140,13 @@ const normalizedDraft = () => ({
 })
 const save = async () => {
   notice.value = ''
+  validationError.value = ''
   lastAction.value = save
+  // 后端要求至少一项偏好（PlanningModels.Preferences）；在发送前提示，避免显示成网络错误。
+  if (!draft.preferences.tags.length) {
+    validationError.value = '请至少选择一项偏好。'
+    return null
+  }
   try {
     const saved = await planning.saveDraft(normalizedDraft())
     hydrate(saved)

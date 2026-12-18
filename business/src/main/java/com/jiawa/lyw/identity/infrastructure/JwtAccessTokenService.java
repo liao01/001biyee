@@ -61,6 +61,10 @@ public final class JwtAccessTokenService {
     }
 
     private long numericDate(Object value) {
+        // hutool 5.8.x 后期把解析出的时间声明包装成 NumberWithFormat；只拆开包装，仍只接受整数。
+        if (value instanceof cn.hutool.core.convert.NumberWithFormat wrapped) {
+            value = wrapped.getNumber();
+        }
         if (!(value instanceof Integer) && !(value instanceof Long)) {
             throw invalidToken();
         }

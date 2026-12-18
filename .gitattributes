@@ -1,0 +1,2 @@
+# 部署脚本在 Linux 容器和主机中执行，必须保持 LF；Windows 检出（core.autocrlf=true）也不得转换成 CRLF。
+*.sh text eol=lf

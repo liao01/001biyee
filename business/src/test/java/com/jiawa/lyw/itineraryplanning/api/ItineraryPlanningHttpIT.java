@@ -166,6 +166,49 @@ class ItineraryPlanningHttpIT {
     }
 
     @Test
+    void anotherMemberCannotReadGenerateOrDecideTheOwnersPlanning() throws Exception {
+        String legacyHash = "b406cd63d1530b73" + "464838f07947ccca";
+        jdbc.update("INSERT INTO member "
+                        + "(id, email, email_verified_at, password_hash, password_algorithm, account_status, password, name) "
+                        + "VALUES (43, 'planning-outsider@example.com', CURRENT_TIMESTAMP(3), ?, 'LEGACY_DOUBLE_MD5', "
+                        + "'ACTIVE', ?, ?)", legacyHash, legacyHash, PREFIX + "outsider");
+        String owner = login();
+        String outsider = login("planning-outsider@example.com");
+        String itineraryId = createItinerary(owner);
+        perform(put("/web/itineraries/{id}/planning/request", itineraryId), owner, """
+                {"requestId":null,"expectedVersion":0,"draft":{
+                  "startDate":"2026-10-02","endDate":"2026-10-03","budgetAmount":3000.00,
+                  "budgetCurrency":"CNY","partySize":2,
+                  "preferences":{"pace":"BALANCED","tags":["CULTURE"],"notes":"不早起"},
+                  "destinations":[{"name":"杭州","countryCode":"CN","timeZone":"Asia/Shanghai"}]
+                }}
+                """).andExpect(status().isOk());
+        String proposalId = perform(post("/web/itineraries/{id}/planning/generate", itineraryId), owner,
+                "{\"expectedVersion\":1}").andExpect(status().isOk()).json().path("content").path("id").asText();
+        int proposalsBefore = jdbc.queryForObject("SELECT COUNT(*) FROM itinerary_revision_proposal", Integer.class);
+
+        perform(get("/web/itineraries/{id}/planning/request", itineraryId), outsider, null)
+                .andExpect(status().isNotFound());
+        perform(post("/web/itineraries/{id}/planning/generate", itineraryId), outsider, "{\"expectedVersion\":1}")
+                .andExpect(status().isNotFound());
+        perform(post("/web/itineraries/{id}/planning/proposals/{proposal}/confirm", itineraryId, proposalId),
+                outsider, """
+                {"decisionId":"00000000-0000-0000-0000-000000000411",
+                 "commandId":"00000000-0000-0000-0000-000000000412",
+                 "expectedItineraryVersion":1,"selectedOperationKeys":["add-museum"]}
+                """).andExpect(status().isNotFound());
+        perform(post("/web/itineraries/{id}/planning/proposals/{proposal}/reject", itineraryId, proposalId),
+                outsider, "{\"decisionId\":\"00000000-0000-0000-0000-000000000413\"}")
+                .andExpect(status().isNotFound());
+
+        assertEquals(proposalsBefore, jdbc.queryForObject("SELECT COUNT(*) FROM itinerary_revision_proposal", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM itinerary_revision_resolution", Integer.class));
+        perform(get("/web/itineraries/{id}", itineraryId), owner, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.version").value(1));
+    }
+
+    @Test
     void rollsBackItineraryWhenSavingTheConfirmationFails() throws Exception {
         String access = login();
         String itineraryId = createItinerary(access);
@@ -286,9 +329,13 @@ class ItineraryPlanningHttpIT {
     }
 
     private String login() throws Exception {
+        return login("planning@example.com");
+    }
+
+    private String login(String email) throws Exception {
         return json.readTree(mvc.perform(post("/web/identity/login")
                         .contentType("application/json")
-                        .content("{\"email\":\"planning@example.com\",\"password\":\"Test-password-123\"}"))
+                        .content("{\"email\":\"" + email + "\",\"password\":\"Test-password-123\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
                 .path("content").path("accessToken").asText();
     }

@@ -1,20 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { test, expect, request as playwrightRequest } from '@playwright/test'
-import { loadDemo, login, tripTitle } from './demo.js'
+import { test, expect } from '@playwright/test'
+import { adminApi, appealReviewerToken, expectOk, loadDemo, login, reviewerToken, tripTitle } from './demo.js'
 
 const demo = loadDemo()
-const apiUrl = process.env.E2E_API_URL || 'http://127.0.0.1:8080'
-const reviewerToken = process.env.E2E_ADMIN_TOKEN
-const appealReviewerToken = process.env.E2E_APPEAL_REVIEWER_TOKEN
-
-// 管理端登录需要图片验证码，旅程中的管理员操作通过管理端 API 完成；
-// 令牌由 scripts/run_browser_e2e.py 为一次性环境签发，并只经环境变量传入。
-const adminApi = token => playwrightRequest.newContext({ baseURL: apiUrl, extraHTTPHeaders: { token } })
-
-const expectOk = async (response, label) => {
-  expect(response.status(), label).toBeLessThan(300)
-  return response.status() === 204 ? null : response.json()
-}
 
 const openRequest = async (api, title, appeal) => {
   const body = await expectOk(await api.get('/lyw/admin/governance/requests?closed=false'), 'governance queue')

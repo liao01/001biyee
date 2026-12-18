@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { expect } from '@playwright/test'
+import { expect, request as playwrightRequest } from '@playwright/test'
 
 // 读取演示数据生成器的结果文件；文件位于被 Git 忽略的 .demo/ 中，口令不进入仓库。
 export const loadDemo = () => {
@@ -23,3 +24,20 @@ export const login = async (page, account) => {
   await dialog.getByRole('button', { name: '登录' }).click()
   await expect(dialog).toBeHidden()
 }
+
+// 管理端登录需要图片验证码，旅程中的管理员操作通过管理端 API 完成；
+// 令牌由 scripts/run_browser_e2e.py 为一次性环境签发，并只经环境变量传入。
+export const apiUrl = process.env.E2E_API_URL || 'http://127.0.0.1:8080'
+export const reviewerToken = process.env.E2E_ADMIN_TOKEN
+export const appealReviewerToken = process.env.E2E_APPEAL_REVIEWER_TOKEN
+
+export const adminApi = token => playwrightRequest.newContext({ baseURL: apiUrl, extraHTTPHeaders: { token } })
+
+export const expectOk = async (response, label) => {
+  expect(response.status(), label).toBeLessThan(300)
+  return response.status() === 204 ? null : response.json()
+}
+
+export const approvePublication = async (token, publicId, reason) => expectOk(await (await adminApi(token)).post(
+  `/lyw/admin/moderation/cases/${publicId}/decisions`,
+  { data: { commandId: randomUUID(), action: 'APPROVE', reason } }), 'approve publication')

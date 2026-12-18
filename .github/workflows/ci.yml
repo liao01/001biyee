@@ -50,6 +50,22 @@ jobs:
       - name: Scan all reachable Git objects
         run: python3 scripts/security/scan_repository.py --all-refs .
 
+      # 后端 Maven 依赖漏洞审计。二进制版本与校验和固定在此处；例外只能登记在 osv-scanner.toml（带原因和到期日）。
+      - name: Audit backend dependencies (OSV-Scanner)
+        env:
+          OSV_SCANNER_VERSION: v2.7.1
+        run: |
+          set -euo pipefail
+          # 期望校验和与版本一起固定在 .github/osv-scanner.sha256；升级版本时两处同时修改。
+          checksums="$PWD/.github/osv-scanner.sha256"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 -o osv-scanner_linux_amd64 \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          sha256sum --check --strict "$checksums"
+          chmod +x osv-scanner_linux_amd64
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/osv-scanner_linux_amd64" scan source --config=osv-scanner.toml -L pom.xml -L business/pom.xml -L gengerator/pom.xml
+
       - name: Check post-detail migration residuals
         shell: bash
         run: |
