@@ -21,7 +21,7 @@ public class XiaozhiController {
     private final AiCallMetrics.Descriptor descriptor;
 
     public XiaozhiController(Assistant assistant, AiCallMetrics metrics, CurrentMemberProvider currentMember,
-            @Value("${langchain4j.community.dashscope.streaming-chat-model.model-name:}") String model) {
+            @Value("${langchain4j.open-ai.streaming-chat-model.model-name:}") String model) {
         this.assistant = assistant;
         this.metrics = metrics;
         this.currentMember = currentMember;
