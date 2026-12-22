@@ -1,0 +1,10 @@
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false"/>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">42.193.184.77</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="@raw/lyw_server"/>
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

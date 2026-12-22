@@ -1,0 +1,21 @@
+.pad { padding-top:28rpx; }
+.tools { display:flex; flex-wrap:wrap; }
+.tool { width:25%; text-align:center; margin:14rpx 0; }
+.tool .center { width:82rpx; height:82rpx; border-radius:28rpx; margin:0 auto 10rpx; }
+.heading { margin:44rpx 0 28rpx; }
+.tabs { padding:0 55rpx; }
+.map { width:100%; border-radius:24rpx; height:460rpx; }
+.stop { position:relative; gap:32rpx; min-height:150rpx; }
+.stop .muted { margin-top:10rpx; }
+.dot { background:var(--brand); width:23rpx; height:23rpx; border-radius:50%; }
+.summary,.plan { padding:36rpx; border-radius:30rpx; margin:25rpx 0; }
+.amount { font-size:60rpx; color:#17181c; margin:14rpx 0; }
+.chart { gap:4rpx; }
+.chart view { background:var(--brand); height:22rpx; border-radius:7rpx; }
+.chart view:nth-child(2) { background:#f79d63; }
+.chart view:nth-child(3) { background:#58999f; }
+.chart view:nth-child(4) { background:#7893d1; }
+.person { gap:26rpx; margin:46rpx 0; }
+.avatar { width:88rpx; height:88rpx; }
+.plan { line-height:2.35; }
+.plan:not(.soft) { background:var(--soft); }

@@ -1,4 +1,4 @@
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import axios from 'axios'
 import { describe, expect, it } from 'vitest'
 import Login from '../../view/login.vue'
@@ -17,7 +17,7 @@ function client(handler) {
   } })
   const identityHttp = createIdentityHttp(transport)
   const identitySession = createIdentitySession({ identity: identityHttp, onMember: (member) => members.push(member), onExpired: () => {} })
-  return { requests, members, global: { provide: { [identityKey]: { identityHttp, identitySession } } } }
+  return { requests, members, global: { stubs: { RouterLink: RouterLinkStub }, provide: { [identityKey]: { identityHttp, identitySession } } } }
 }
 
 describe('邮箱身份表单', () => {
@@ -34,6 +34,7 @@ describe('邮箱身份表单', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[role="status"]').text()).toContain('检查邮箱')
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/verify-email')
     expect(app.requests[0].url).toBe('/lyw/web/identity/register')
     expect(app.members).toEqual([])
     wrapper.unmount()
@@ -47,6 +48,7 @@ describe('邮箱身份表单', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[role="status"]').text()).toContain('如果该邮箱可用于重置密码')
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/reset-password')
     expect(app.requests[0].url).toBe('/lyw/web/identity/request-password-reset')
     expect(JSON.parse(app.requests[0].data)).toEqual({ email: 'test@example.com' })
     wrapper.unmount()

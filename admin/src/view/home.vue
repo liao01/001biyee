@@ -25,7 +25,7 @@ import store from '../store/index.js'
 const router = useRouter()
 const links = [
   ['dashboard', '概览'], ['moderation', '内容审核'], ['governance', '举报与申诉'],
-  ['UserManagement', '用户管理'], ['LocationAdmin', '地点管理'], ['operations', 'AI 运营'],
+  ['UserManagement', '用户管理'], ['PostAdmin', '帖子管理'], ['LocationAdmin', '地点管理'], ['operations', 'AI 运营'],
 ]
 function logout() {
   store.commit('clearMember')

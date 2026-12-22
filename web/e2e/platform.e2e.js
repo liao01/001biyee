@@ -55,6 +55,34 @@ test.describe('关键旅程：邮箱认证', () => {
     await page.reload()
     await expect(page.getByRole('heading', { level: 1, name: '我的行程' })).toBeVisible()
   })
+
+  test('注册后直接粘贴一次性码也能验证，登录后可以退出', async ({ page }) => {
+    const email = `e2e-${demo.label}-code-${randomBytes(3).toString('hex')}@example.test`
+    const password = `Demo7${randomBytes(8).toString('hex')}`
+
+    await page.goto('/CardList')
+    await page.waitForFunction(() => typeof window.showLogin === 'function')
+    await page.evaluate(() => window.showLogin())
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '去注册' }).click()
+    await dialog.getByLabel('邮箱').fill(email)
+    await dialog.getByLabel('密码', { exact: true }).fill(password)
+    await dialog.getByLabel('确认密码').fill(password)
+    await dialog.getByRole('button', { name: '注册并发送验证邮件' }).click()
+    await dialog.getByRole('link', { name: '粘贴验证码' }).click()
+
+    const code = new URL(await verificationPath(email), 'http://localhost').searchParams.get('token')
+    await page.getByLabel('邮件中的验证码或链接').fill(code)
+    await page.getByRole('button', { name: '验证邮箱' }).click()
+    await expect(page.getByRole('status').filter({ hasText: '邮箱验证成功' })).toBeVisible()
+    await page.getByRole('link', { name: '返回发现页并登录' }).click()
+    await expect(page).toHaveURL(/CardList/)
+
+    await login(page, { email, password })
+    await page.getByRole('button', { name: '打开账户菜单' }).click()
+    await page.getByRole('menuitem', { name: '退出登录' }).click()
+    await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
+  })
 })
 
 test.describe('关键旅程：AI 规划与 AI 游记（本机 Dify 替身）', () => {

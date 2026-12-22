@@ -66,3 +66,9 @@
 - 当前工作树和全部可达 Git 对象秘密扫描均为 0 项发现。该结果不替代完整供应链或攻击路径安全审计。
 
 Docker 引擎本轮不可用，因此没有把边界替身的浏览器页面冒充为“真实浏览器 + 隔离后端”的完整端到端证据；真实 MySQL/HTTP 行为由上述 Java 集成套件证明，浏览器渲染与交互由隔离前端预览证明。Docker 恢复后仍需按实施计划补跑同一浏览器的注册/登录、创建三日行程、冲突/日期收缩、状态迁移和刷新一致性旅程，清理精确批次数据并等待远端 required checks。未执行合并或部署。
+
+## 移动端更新兼容
+
+行程详情中的可选状态由当前快照计算，与命令提交共用 [ItineraryRules](../../business/src/main/java/com/jiawa/lyw/itinerary/domain/ItineraryRules.java) 的状态转换校验。客户端变更日程后需重新获取详情，不能沿用旧快照中的选项。
+
+移动端更新行程概览和行程条目时，通过 POST 访问原有 PATCH 路径。两种方法共用[后端处理方法](../../business/src/main/java/com/jiawa/lyw/itinerary/api/ItineraryController.java)，沿用相同的鉴权、请求体和持久化逻辑。当前路由以控制器为准，[路由测试](../../business/src/test/java/com/jiawa/lyw/MobileUpdateMappingTests.java)验证两种方法的处理入口一致。旧服务升级前不能使用移动端新增的更新入口。

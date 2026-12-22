@@ -40,6 +40,8 @@
 
 高德适配器只存在于 `itinerarymap.infrastructure.amap`：地点搜索把 POI 响应转换为供应商无关候选，路线接口只提取首个可用方案的距离、预计时长和折线。高德 DTO、密钥和原始响应不能进入领域模型、行程 Mapper、数据库或浏览器状态。
 
+[路线适配器](../../business/src/main/java/com/jiawa/lyw/itinerarymap/infrastructure/amap/AmapRoutePlanningGateway.java)按[高德路径规划 2.0 文档](https://lbs.amap.com/api/webservice/guide/api/newroute)显式请求耗时和折线。仅返回距离而缺少耗时时，不能将路线当作有效结果。
+
 每条路线参考只连接相邻的已解析正式地点引用。公共交通要求两端可归并为同一城市行政区；不满足时该路线段为 `UNAVAILABLE`。调用有连接/响应时限、响应大小上限、至多一次重试和最多四条实时路线并发；单段失败不会中止其他路线段，也不会改变行程事实。
 
 失败降级遵循以下顺序：新鲜缓存显示为 `CACHED`；供应商可用时显示为 `LIVE`；实时失败时七天窗口内的旧缓存仍可显示并标记 `stale`；再不可用时显示为 `UNAVAILABLE` 及机器可读原因。停靠点和文本路线列表始终保留，前端地图 SDK 加载失败时也可阅读这些文本信息。

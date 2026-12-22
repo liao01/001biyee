@@ -8,7 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -76,7 +76,7 @@ public class ItineraryCollaborationController {
                 .map(ItineraryCollaborationHttpModels.InvitationResponse::from).toList());
     }
 
-    @PatchMapping("/itineraries/{itineraryId}/members/{memberId}")
+    @RequestMapping(method = {RequestMethod.PATCH, RequestMethod.POST}, path = "/itineraries/{itineraryId}/members/{memberId}")
     public ResponseEntity<CommonResp<ItineraryCollaborationHttpModels.InvitationResponse>> changeRole(
             @PathVariable long itineraryId,
             @PathVariable long memberId,
@@ -118,7 +118,7 @@ public class ItineraryCollaborationController {
         ));
     }
 
-    @PatchMapping("/itinerary-collaboration-notifications/{notificationId}/read")
+    @RequestMapping(method = {RequestMethod.PATCH, RequestMethod.POST}, path = "/itinerary-collaboration-notifications/{notificationId}/read")
     public ResponseEntity<CommonResp<Void>> markNotificationRead(@PathVariable long notificationId) {
         collaboration.markNotificationRead(currentMember.memberId(), notificationId);
         return ok(null);

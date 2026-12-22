@@ -1,0 +1,48 @@
+<import src="../../templates.wxml"/>
+<template wx:if="{{loading || error}}" is="status" data="{{loading,error,needLogin,top}}"/>
+<block wx:else>
+<view class="safe">
+  <view class="auth" wx:if="{{account}}"><image src="/assets/valley.jpg" mode="aspectFill"/><view class="row"><image class="icon" src="/assets/icons/compass-white.svg"/>旅分享</view></view>
+  <view class="pad surface">
+    <view wx:if="{{name==='编辑资料'}}" class="profile red small" bindtap="avatar"><image class="avatar" src="{{avatar}}"/>更换头像</view>
+    <view wx:if="{{account}}" class="h2 space">{{name==='登录'?'欢迎回来':name}}</view>
+    <view class="notice" wx:if="{{readOnly}}">当前服务器仅供匿名浏览。接入 HTTPS 后才能使用账号功能，请勿输入密码。</view>
+    <view class="notice" wx:elif="{{name==='验证邮箱'||name==='设置新密码'}}">请长按复制邮件中的链接，粘贴到下方即可，无需打开网页。请勿把链接发给他人。</view>
+    <view wx:for="{{fields}}" wx:key="key" class="field">{{item.label}} <text wx:if="{{name==='行程目的地'}}" class="red" data-i="{{index}}" bindtap="removeDestination">移除</text>
+      <picker wx:if="{{item.type==='picker'}}" range="{{item.labels}}" value="{{item.selected}}" data-i="{{index}}" bindchange="change"><view class="control">{{item.labels[item.selected]}} ﹀</view></picker>
+      <picker wx:elif="{{item.type==='date'}}" mode="date" value="{{item.value}}" data-i="{{index}}" bindchange="change"><view class="control">{{item.value || '请选择日期'}}</view></picker>
+      <textarea wx:elif="{{item.type==='long'}}" class="control" value="{{item.value}}" data-i="{{index}}" bindinput="change" maxlength="-1"/>
+      <input wx:elif="{{item.type==='password'}}" disabled="{{readOnly}}" class="control" password data-i="{{index}}" bindinput="change" placeholder="请输入{{item.label}}" maxlength="254"/>
+      <input wx:else disabled="{{readOnly}}" class="control" type="{{item.type}}" value="{{item.value}}" data-i="{{index}}" bindinput="change" placeholder="请输入{{item.label}}" maxlength="254"/>
+    </view>
+    <view wx:if="{{tagOptions && tagOptions.length}}" class="field">旅行偏好（至少一项）
+      <checkbox-group class="tag-options" bindchange="tagsChanged">
+        <label wx:for="{{tagOptions}}" wx:key="value"><checkbox checked="{{item.checked}}" value="{{item.value}}"/>{{item.label}}</label>
+      </checkbox-group>
+    </view>
+    <checkbox-group wx:if="{{shared}}" bindchange="members"><label wx:for="{{participants}}" wx:key="memberId"><checkbox checked="{{item.checked}}" value="{{item.memberId}}"/>{{item.displayName}}</label></checkbox-group>
+    <view wx:if="{{name==='创建行程'||name==='行程目的地'}}" class="red" bindtap="add">＋ 添加目的地</view>
+    <view wx:if="{{history.length}}" class="space bold">费用变更记录</view>
+    <view class="menu-row" wx:for="{{history}}" wx:key="id">{{item.description}}　{{item.amount}} {{item.currency}}</view>
+    <button class="btn" bindtap="submit">{{submit}}</button>
+    <view class="between" wx:if="{{name==='登录'}}"><text class="red" data-to="注册" bindtap="open">去注册</text><text data-to="找回密码" bindtap="open">忘记密码？</text></view>
+    <view class="between" wx:if="{{name==='找回密码'}}"><text class="red" data-to="设置新密码" bindtap="open">已有重置码或链接</text></view>
+    <view class="red" wx:if="{{name==='注册'}}" data-to="验证邮箱" bindtap="open">已有验证码或链接</view>
+    <view wx:if="{{account && name!=='登录'}}" class="center red" data-to="返回" bindtap="open">返回</view>
+    <view wx:if="{{manualRequired}}">
+      <view class="empty">在线检索暂不可用，可手动添加当天的预订参考。</view>
+      <view class="btn soft" bindtap="manualBooking">手动添加参考</view>
+    </view>
+    <view wx:elif="{{results && !results.length}}" class="empty">暂无参考</view>
+    <view wx:if="{{cached}}" class="muted">{{stale?'实时查询失败，以下为较早的缓存报价':'以下为缓存结果'}}</view>
+    <view class="menu-row" wx:for="{{results}}" wx:key="candidateToken">
+      <view class="flex">
+        <view>{{item.title}}</view>
+        <view class="muted">{{item.summary}}</view>
+        <view>{{item.sourceName}} {{item.referencePrice}} {{item.currency}}</view>
+      </view>
+      <text class="red" bindtap="confirmBooking" data-i="{{index}}">加入行程</text>
+    </view>
+  </view>
+</view>
+</block>

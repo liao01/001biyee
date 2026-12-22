@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.jiawa.lyw.mobile'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    defaultConfig {
+        applicationId 'com.jiawa.lyw.mobile'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('mobile')
+}
+
+def bundleMobile = tasks.register('bundleMobile', Exec) {
+    workingDir rootDir
+    inputs.dir '../miniprogram'
+    inputs.dir 'src'
+    outputs.dir layout.buildDirectory.dir('mobile')
+    commandLine 'node', 'src/build.cjs'
+}
+preBuild.dependsOn bundleMobile

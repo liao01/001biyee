@@ -19,7 +19,9 @@ it('真实 Vue 表单通过隔离 HTTP 和 Cookie 完成邮箱身份全流程', 
   const createSession = () => createIdentitySession({ identity: identityHttp, apiBase: baseURL,
     onMember: (next) => { member = next }, onExpired: () => {} })
   const identitySession = createSession()
-  const global = { provide: { [identityKey]: { identityHttp, identitySession } } }
+  const router = createRouter({ history: createMemoryHistory(), routes: [...identityRoutes,
+    { path: '/CardList', component: { template: '<div>发现</div>' } }] })
+  const global = { plugins: [router], provide: { [identityKey]: { identityHttp, identitySession } } }
   const wrappers = []
   const render = (component, options = {}) => { const wrapper = mount(component, { global, ...options }); wrappers.push(wrapper); return wrapper }
   const until = (assertion) => vi.waitFor(assertion, { timeout: 10000, interval: 30 })
@@ -32,10 +34,8 @@ it('真实 Vue 表单通过隔离 HTTP 和 Cookie 完成邮箱身份全流程', 
     await until(() => expect(register.get('[role="status"]').text()).toContain('检查邮箱'))
     register.unmount()
     const mailbox = await transport.get('/lyw/_test/identity-mailbox')
-    const router = createRouter({ history: createMemoryHistory(), routes: [...identityRoutes,
-      { path: '/CardList', component: { template: '<div>发现</div>' } }] })
     await router.push({ path: '/verify-email', query: { token: new URL(mailbox.data.verification).searchParams.get('token') } })
-    const page = render({ template: '<router-view />' }, { global: { ...global, plugins: [router] } })
+    const page = render({ template: '<router-view />' })
     await until(() => expect(page.get('[role="status"]').text()).toContain('邮箱验证成功'))
     expect(router.currentRoute.value.query.token).toBeUndefined()
     const login = render(Login)

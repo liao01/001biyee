@@ -46,12 +46,13 @@
 </template>
 
 <script setup>
-import { ref, onBeforeUnmount, onMounted, computed } from "vue";
+import { ref, onBeforeUnmount, onMounted, computed, watch } from "vue";
 import axios from "axios";
 import { message, Empty } from "ant-design-vue";
 import { RightOutlined } from '@ant-design/icons-vue';
 import LocationCard from "../../components/card/locationCard.vue";
 import { BASE_URL } from "../../utils/baseUrl";
+import store from '../../store/index.js'
 import { loadAmap } from '../../modules/itinerary-map/amapLoader.js'
 import { createCommunityMarkerContent } from './communityMarkerContent.js'
 
@@ -69,11 +70,22 @@ const allLocations = ref([]); // 保存全部地点
 // 过滤后的列表
 const filteredLocations = computed(() => locations.value);
 
+let disposed = false
+let locationsFailed = false
+
+// 底图不依赖地点数据：未登录时地点接口返回 401，地图仍应显示。
 onMounted(() => {
-  void loadLocations();
+  loadLocations();
+  void initMap();
+});
+
+// 在本页登录后补取地点，无需刷新页面。
+watch(() => store.state.member?.id, (id) => {
+  if (id && locationsFailed) loadLocations();
 });
 
 onBeforeUnmount(() => {
+  disposed = true
   markers.forEach(marker => marker.setMap?.(null))
   markers.splice(0, markers.length)
   map?.destroy?.()
@@ -81,16 +93,20 @@ onBeforeUnmount(() => {
   amap = null
 })
 
-async function loadLocations() {
+function loadLocations() {
+  locationsFailed = false;
   axios.get(BASE_URL+"/lyw/web/location/findLocationAll")
-    .then(async res => {
+    .then(res => {
       if (res.data.success) {
         locations.value = res.data.content || [];
         allLocations.value = res.data.content || [];
-        await initMap();
+        renderMarkers();
       }
     })
-    .catch(() => message.error("获取数据失败"));
+    .catch(() => {
+      locationsFailed = true;
+      if (!disposed) message.error("获取数据失败");
+    });
 }
 
 function handleSearch(value) {
@@ -130,7 +146,9 @@ function resetSearch() {
 
 async function initMap() {
   try {
-    amap = await loadAmap()
+    const loaded = await loadAmap()
+    if (disposed) return
+    amap = loaded
     map = new amap.Map("mapDiv", {
       zoom: 5,
       center: [108.948024, 34.223159],
@@ -140,7 +158,7 @@ async function initMap() {
     });
     renderMarkers();
   } catch (error) {
-    message.error(error.message || "地图加载失败")
+    if (!disposed) message.error(error.message || "地图加载失败")
   }
 }
 

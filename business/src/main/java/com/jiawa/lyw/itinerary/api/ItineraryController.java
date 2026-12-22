@@ -9,7 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -74,7 +74,7 @@ public class ItineraryController {
         ));
     }
 
-    @PatchMapping("/{itineraryId}")
+    @RequestMapping(method = {RequestMethod.PATCH, RequestMethod.POST}, path = "/{itineraryId}")
     public ResponseEntity<CommonResp<ItineraryHttpModels.CommandResponse>> updateOverview(
             @PathVariable long itineraryId,
             @RequestBody ItineraryHttpModels.CommandRequest<ItineraryHttpModels.UpdateOverviewPayload> request
@@ -104,7 +104,7 @@ public class ItineraryController {
         ));
     }
 
-    @PatchMapping("/{itineraryId}/items/{itemId}")
+    @RequestMapping(method = {RequestMethod.PATCH, RequestMethod.POST}, path = "/{itineraryId}/items/{itemId}")
     public ResponseEntity<CommonResp<ItineraryHttpModels.CommandResponse>> updateItem(
             @PathVariable long itineraryId,
             @PathVariable long itemId,

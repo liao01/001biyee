@@ -25,6 +25,11 @@ import java.time.Clock;
 @MapperScan(basePackageClasses = ItineraryMapper.class, annotationClass = Mapper.class)
 public class ItineraryConfiguration {
     @Bean
+    com.jiawa.lyw.itinerary.application.PublicPlanMatches publicPlanMatches(ItineraryMapper mapper) {
+        return mapper::searchPublicPlans;
+    }
+
+    @Bean
     ItineraryRepository itineraryRepository(ItineraryMapper mapper) {
         return new MyBatisItineraryRepository(mapper);
     }

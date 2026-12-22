@@ -1,5 +1,13 @@
 # 内容审核数据与迁移
 
+## 智谱文本审核
+
+配置名以 [.env.example](../../.env.example) 为准。`MODERATION_ZHIPU_ENABLED` 默认关闭。启用时，[审核配置](../../business/src/main/java/com/jiawa/lyw/moderation/infrastructure/ModerationConfiguration.java)复用现有兼容配置中的模型名、地址和凭据（`DEEPSEEK_MODEL_NAME`、`DEEPSEEK_BASE_URL`、`DEEPSEEK_API_KEY`），只接受智谱官方 HTTPS 入口及 GLM 模型。与自定义审核地址互斥，启动时检查冲突。停用且没有配置其他供应商时，新提交进入人工审核。
+
+[审核适配器](../../business/src/main/java/com/jiawa/lyw/moderation/infrastructure/HttpContentRiskProvider.java)直接发送拟发布内容的类型、标题和正文，公开行程正文包含拟发布的公开计划快照。不会附加作者账号、内部命令编号、图片文件、聊天历史或未提交的草稿。用户自行写入正文的个人信息也可能随正文发送。使用前应向用户告知第三方处理范围。
+
+[智谱响应解析](../../business/src/main/java/com/jiawa/lyw/moderation/infrastructure/ZhipuModeration.java)要求单一完整结论，高风险证据必须来自原文。服务超时、截断、格式不符或证据异常时按风险未知处理。[审核提交服务](../../business/src/main/java/com/jiawa/lyw/moderation/application/ModerationSubmissionService.java)仍负责判定能否发布，带图帖子须人工复核。模型不能直接执行发布、删除或封禁。开关变化不会重新处理历史候选。
+
 空库结构以 [数据库基线](../../sql/travel_share.sql) 为准；旧库依次使用 [内容审核迁移](../../sql/migrations/20261201_content_moderation.sql) 和 [评论版本迁移](../../sql/migrations/20261202_comment_moderation_version.sql)。两份脚本默认只报告差异，分别在同一数据库会话显式设置对应的 `@apply_content_moderation_migration` 或 `@apply_comment_moderation_version_migration` 为 1 后才会修改结构；发现结构漂移时拒绝覆盖。执行前须核对目标、获取正式迁移授权、备份并安排维护窗口。仅运行过隔离测试不构成正式迁移授权。
 
 审核候选快照及原图只保存在非公开审核表中，待审数据不写入公开帖子或评论；审核操作记录执行人、原因及幂等命令。公开内容与审核决定在同一数据库事务中更新。图片提交数量和大小由帖子应用校验，审核附件只通过管理员鉴权的非缓存接口读取；具体请求与响应以控制器及其应用接口为准。

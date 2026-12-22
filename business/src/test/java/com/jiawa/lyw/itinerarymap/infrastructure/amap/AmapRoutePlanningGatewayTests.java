@@ -62,6 +62,7 @@ class AmapRoutePlanningGatewayTests {
             Map<String, String> query = query(request);
             assertEquals("120.100000,30.200000", query.get("origin"));
             assertEquals("121.123457,31.765432", query.get("destination"));
+            assertEquals("cost,polyline", query.get("show_fields"));
             assertEquals(KEY, query.get("key"));
         }
         assertEquals("310100", query(requests.get(2)).get("city1"));

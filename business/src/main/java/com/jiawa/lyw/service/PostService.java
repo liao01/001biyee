@@ -1,6 +1,7 @@
 package com.jiawa.lyw.service;
 
 import cn.hutool.core.util.IdUtil;
+import cn.hutool.core.util.StrUtil;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import com.jiawa.lyw.context.LoginMemberContext;
@@ -220,6 +221,27 @@ public class PostService {
         }
         eventPublisher.publishEvent(new PublicPostDeleted(postId));
         return true;
+    }
+
+    /** 管理端分页查询公开帖子，可按标题、正文、作者和分类筛选 */
+    public PageResp<PostUserResp> searchForAdmin(PageReq pageReq, String keyword, String categoryCode) {
+        PageHelper.startPage(pageReq.getPage(), pageReq.getSize());
+        List<PostUserResp> list = postMapperCust.searchPublicPostsForAdmin(
+                StrUtil.trimToNull(keyword), StrUtil.trimToNull(categoryCode));
+        PageResp<PostUserResp> pageResp = new PageResp<>();
+        pageResp.setTotal(new PageInfo<>(list).getTotal());
+        pageResp.setPage(list);
+        return pageResp;
+    }
+
+    /** 管理端删除任意帖子，并通知搜索索引移除 */
+    @Transactional
+    public void deleteByAdmin(DelPostReq req) {
+        Long postId = req.getPostId();
+        if (postMapperCust.updateStatus(postId, PostStatusEnum.DELETE.getCode()) == 0) {
+            throw new BusinessException(BusinessExceptionEnum.POST_OPERATION_FORBIDDEN);
+        }
+        eventPublisher.publishEvent(new PublicPostDeleted(postId));
     }
 
     /**

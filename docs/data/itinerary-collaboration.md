@@ -37,3 +37,7 @@
 上线前必须先完成数据库备份与 schema 证据保存。尚未产生协作数据时，可在停止协作写流量后按外键逆序删除通知、变更、命令和成员表，并恢复应用版本；已有协作数据时禁止删表回滚，应恢复到隔离库核对关系、变更、命令和通知数量，再用经评审的前向迁移修复。共享或生产数据库的迁移需要单独授权，本文不代表已部署。
 
 迁移回归、仓储和 HTTP 集成测试使用随机隔离 Testcontainers schema，或带 `IT-TEST-#21-` 前缀的可识别数据；测试结束按协作表到行程、会员的外键方向精确清理，不连接生产环境。安全扫描只豁免本迁移中这五类临时结构表的 `INSERT`，真实 `INSERT INTO itinerary_collaboration_member` 仍会被识别为数据行。
+
+## 移动端更新兼容
+
+移动端更新成员角色和通知已读状态时，通过 POST 访问原有 PATCH 路径。两种方法共用[后端处理方法](../../business/src/main/java/com/jiawa/lyw/itinerarycollaboration/api/ItineraryCollaborationController.java)，沿用相同的鉴权、请求体和持久化逻辑。当前路由以控制器为准，[路由测试](../../business/src/test/java/com/jiawa/lyw/MobileUpdateMappingTests.java)验证两种方法的处理入口一致。旧服务升级前不能使用移动端新增的更新入口。

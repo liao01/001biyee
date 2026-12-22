@@ -1,0 +1,128 @@
+<import src="../../templates.wxml"/>
+<template wx:if="{{loading || error}}" is="status" data="{{loading,error,needLogin,top}}"/>
+<block wx:else>
+<view class="pad safe">
+  <block wx:if="{{name==='协作通知'}}">
+    <view wx:if="{{!invitations.length}}" class="empty">暂无邀请</view>
+    <view wx:for="{{invitations}}" wx:key="invitationId" class="plan">
+      <view>行程 {{item.itineraryId}} · {{item.role}}</view><view class="small muted">{{item.invitedAt}}</view>
+      <view class="between"><text data-choice="accept" data-id="{{item.invitationId}}" bindtap="invitation" class="red">接受邀请</text><text data-choice="decline" data-id="{{item.invitationId}}" bindtap="invitation">拒绝邀请</text></view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="h2">{{trip.title}}</view>
+    <view class="muted small space">{{trip.startDate}} – {{trip.endDate}}</view>
+  </block>
+  <block wx:if="{{name==='行程编辑'}}">
+    <view class="between small heading">
+      <text data-to="行程概览" bindtap="action">编辑概览</text>
+      <text data-to="行程目的地" bindtap="action">目的地</text>
+      <text data-to="规划记录" bindtap="action">规划记录</text>
+      <picker wx:if="{{trip.allowedTransitions.length}}" range="{{trip.allowedTransitions}}" bindchange="transition"><view class="red">状态 · {{trip.status}} ﹀</view></picker>
+      <text wx:else>{{trip.status}}</text>
+    </view>
+    <view class="btn soft" data-to="日程安排" bindtap="action">＋ 新增日程安排</view>
+  </block>
+  <view class="tools" wx:if="{{name==='行程编辑'}}">
+    <view wx:for="{{tools}}" wx:key="index" class="tool small" data-to="{{item[1]}}" bindtap="action">
+      <view class="soft center"><image class="icon" src="/assets/icons/{{item[0]}}-red.svg"/></view>{{item[1]}}
+    </view>
+  </view>
+  <block wx:if="{{name==='行程编辑'||name==='每日地图'||name==='行程执行'||name==='预订参考'}}">
+    <scroll-view scroll-x style="white-space:nowrap"><view wx:for="{{trip.days}}" wx:key="id" class="tab {{index===day?'red':''}}" style="display:inline-block;margin-right:42rpx" data-day="{{index}}" bindtap="change">第 {{index+1}} 天</view></scroll-view>
+    <view class="between heading"><text class="bold">{{current.date}}</text><text wx:if="{{name==='行程编辑'||name==='每日地图'}}" data-to="选择地点" bindtap="action" class="red">＋ 添加地点</text></view>
+  </block>
+  <block wx:if="{{name==='每日地图'}}">
+    <map wx:if="{{markers.length}}" class="map" longitude="{{markers[0].longitude}}" latitude="{{markers[0].latitude}}" include-points="{{markers}}" markers="{{markers}}"/>
+    <view wx:else class="muted">当天没有标注坐标的地点</view>
+    <view wx:for="{{legs}}" wx:key="index" class="muted small space">第 {{index+1}} 段 · {{item.distanceMeters!=null?item.distanceMeters+' 米':'暂无里程'}}　{{item.durationSeconds!=null?item.durationSeconds+' 秒':''}}</view>
+  </block>
+  <block wx:if="{{name==='行程编辑'||name==='每日地图'}}">
+    <view class="stop row" wx:for="{{current.items}}" wx:key="id"><text>{{item.startTime || '待定'}}</text><view class="dot"></view><view class="flex"><view class="bold">{{item.title}}</view><view class="small muted">{{item.notes || item.placeName}}</view>
+      <view wx:if="{{name==='行程编辑'}}" class="between small space">
+        <text class="red" bindtap="action" data-to="日程安排" data-item="{{item.id}}">编辑</text>
+        <text wx:if="{{index}}" bindtap="up" data-i="{{index}}">上移</text>
+        <text wx:if="{{item.placeReference}}" bindtap="remove" data-place="yes" data-i="{{index}}">解绑地点</text>
+        <text bindtap="remove" data-i="{{index}}">删除</text>
+      </view>
+    </view></view>
+    <view class="btn" data-to="{{name==='每日地图'?'返回':'每日地图'}}" bindtap="action">{{name==='每日地图'?'返回行程':'查看每日地图'}}</view>
+  </block>
+  <block wx:if="{{name==='选择地点'}}"><input class="control" placeholder="搜索地点" bindinput="input" bindconfirm="find"/><view class="btn" bindtap="find">搜索</view>
+    <view wx:for="{{options}}" wx:key="sourcePlaceId" class="menu-row"><view class="flex">{{item.name}}<view class="small muted">{{item.address}}</view></view><text class="red" bindtap="add" data-i="{{index}}">＋ 添加</text></view>
+    <view class="empty" wx:if="{{options && !options.length}}">未找到地点</view>
+  </block>
+  <block wx:if="{{name==='旅行费用'}}">
+    <view class="summary soft"><view>分类汇总 · {{expenses.baseCurrency}}</view>
+      <view wx:for="{{expenses.totals}}" wx:key="index" class="between"><text>{{types[item.type]}} · {{categories[item.category]}}</text>{{item.amount}} {{item.currency}}</view>
+    </view>
+    <view class="h2 heading">支出明细</view><view class="small muted">点击明细查看历史或更正费用</view>
+    <view wx:for="{{expenses.entries}}" wx:key="id" class="menu-row" data-to="更正费用" data-expense="{{item.id}}" bindtap="action"><view class="flex">{{item.description || categories[item.category]}}</view>{{item.amount}} {{item.currency}}</view>
+    <view class="menu-row" data-to="费用分摊" bindtap="action">结算建议　›</view><view class="btn" data-to="新增费用" bindtap="action">＋ 记一笔</view>
+  </block>
+  <block wx:if="{{name==='费用分摊'}}">
+    <view class="h2">结算建议</view><view wx:if="{{!expenses.settlements.length}}" class="empty">暂无结算建议</view>
+    <view class="plan" wx:for="{{expenses.settlements}}" wx:key="index">{{people[item.fromMemberId]}} → {{people[item.toMemberId]}}<view class="red">{{item.amount}} {{item.currency}}</view></view>
+  </block>
+  <block wx:if="{{name==='成员协作'}}">
+    <view wx:for="{{members}}" wx:key="memberId" class="plan">
+      <view class="between"><text>{{item.displayName}}</text>{{item.owner?'负责人':item.role}} · {{item.state}}</view>
+      <view class="between small" wx:if="{{owner&&!item.owner}}">
+        <picker range="{{roleLabels}}" bindchange="manage" data-i="{{index}}"><view class="red">更改权限</view></picker>
+        <text bindtap="manage" data-action="transfer" data-i="{{index}}">转让负责人</text>
+        <text bindtap="manage" data-action="remove" data-i="{{index}}">移除</text>
+      </view>
+    </view>
+    <view wx:if="{{owner}}" class="btn" data-to="邀请成员" bindtap="action">邀请同行人</view>
+  </block>
+  <block wx:if="{{name==='预订参考'}}">
+    <view wx:for="{{bookings}}" wx:key="id" class="menu-row" wx:if="{{item.dayId===current.id}}"><text class="flex">{{item.title}}</text>{{item.referencePrice}} {{item.currency}}</view>
+    <view class="btn" data-to="检索预订参考" bindtap="action">检索预订参考</view><view class="btn soft" data-to="手动添加参考" bindtap="action">手动添加参考</view>
+  </block>
+  <block wx:if="{{name==='行程执行'}}">
+    <view wx:if="{{completed}}" class="summary soft">行程已完成 · 共到访 {{visits.length}} 次</view>
+    <view wx:else class="summary soft">今天 · {{overview.today}}<view class="small muted">今日计划 {{overview.planned.length}} 项　累计到访 {{visits.length}} 次</view></view>
+    <view wx:for="{{stops}}" wx:key="id" class="menu-row" data-i="{{index}}" bindtap="checkIn"><text class="flex">{{item.title}}</text><text class="red">{{item.visited?'已到达':overview && overview.inProgress?'记录到访':'未到访'}}</text></view>
+    <view wx:if="{{visits.length}}" class="btn" data-to="生成游记" bindtap="action">记录旅程</view>
+  </block>
+  <block wx:if="{{name==='生成游记'}}">
+    <checkbox-group bindchange="selected"><view wx:for="{{visits}}" wx:key="id"><label class="menu-row"><checkbox value="{{item.id}}"/>{{item.placeName}} · {{item.localDate}}</label><input class="control" placeholder="输入可公开的描述，不含精确坐标" data-id="{{item.id}}" bindinput="describe" maxlength="500"/></view></checkbox-group>
+    <view wx:if="{{!visits.length}}" class="empty">请先在行程执行中记录到访</view><view wx:else class="btn" bindtap="generate">用选中的到访记录生成游记</view>
+    <view wx:if="{{generating}}" class="between space small">
+      <text>{{commandState || '正在生成游记…'}}</text>
+      <text class="red" bindtap="generationStatus">查询进度</text>
+      <text data-cancel="yes" bindtap="generationStatus">取消生成</text>
+    </view>
+    <view class="plan" wx:for="{{drafts}}" wx:key="id"><view class="bold">{{item.title}}</view>{{item.content}}
+      <view wx:if="{{!item.postId && !item.pendingReview}}" bindtap="action" data-to="编辑游记" data-draft="{{item.id}}">编辑草稿 ›</view>
+      <picker wx:if="{{!item.postId && !item.pendingReview}}" range="{{categories}}" range-key="name" data-i="{{index}}" bindchange="publishDraft"><view class="red">选择分类并发布</view></picker>
+    </view>
+  </block>
+  <block wx:if="{{name==='规划记录'}}">
+    <view wx:if="{{!proposals.length}}" class="empty">暂无规划建议</view>
+    <view wx:for="{{proposals}}" wx:key="id" class="plan" data-to="规划对比" data-proposal="{{item.id}}" bindtap="action">{{item.summary || item.failureCode}}<view class="red small">{{item.status}} ›</view></view>
+  </block>
+  <block wx:if="{{name==='规划对比'}}">
+    <view class="bold">{{proposal.summary || proposal.failureCode}}</view>
+    <view class="plan" wx:for="{{proposal.operations}}" wx:key="operationKey">{{item.summary}}</view>
+    <block wx:if="{{proposal.operations.length && proposal.status==='READY'}}">
+      <view class="btn" bindtap="confirmPlan">应用以上调整</view>
+      <view class="btn soft" bindtap="rejectPlan">拒绝建议</view>
+    </block>
+  </block>
+  <block wx:if="{{name==='分享行程'||name==='公开行程'}}">
+    <view wx:for="{{trip.destinations}}" wx:key="index">{{item.name}}</view>
+    <view wx:for="{{trip.days}}" wx:key="date" class="plan"><view class="bold">{{item.date}}</view><view wx:for="{{item.items}}" wx:key="index">{{item.startTime}} {{item.title}}</view></view>
+    <block wx:if="{{name==='公开行程'}}">
+      <view class="btn" bindtap="copyPlan">复制到我的行程</view>
+      <view class="small muted center" bindtap="reportPlan">举报公开行程</view>
+    </block>
+    <block wx:if="{{name==='分享行程'}}">
+      <view class="btn" wx:if="{{publication.publicId}}" data-to="公开行程" bindtap="action">查看公开行程</view>
+      <view class="btn" wx:else bindtap="publishPlan">确认公开以上行程</view>
+      <view class="btn soft" wx:if="{{publication.publicId}}" bindtap="withdraw">停止公开</view>
+      <view class="btn soft" data-to="成员协作" bindtap="action">邀请协作</view>
+    </block>
+  </block>
+</view>
+</block>

@@ -103,6 +103,30 @@
         ORDER BY p.create_time DESC
     </select>
 
+    <select id="searchPublicPostsForAdmin" resultType="com.jiawa.lyw.resp.PostUserResp">
+        SELECT
+            p.id AS post_id,
+            p.title AS post_title,
+            p.content AS post_content,
+            m.name AS member_name,
+            p.create_time AS post_time,
+            p.category_code AS category_code,
+            pc.name AS category_name,
+            (SELECT GROUP_CONCAT(pi.image_url ORDER BY pi.seq) FROM post_image pi WHERE pi.post_id = p.id) AS image_urls
+        FROM post p
+                 LEFT JOIN member m ON p.user_id = m.id
+                 LEFT JOIN post_category pc ON pc.code = p.category_code
+        WHERE p.status = '1'
+        <if test="keyword != null">
+          <bind name="kw" value="'%' + keyword + '%'" />
+          AND (p.title LIKE #{kw} OR p.content LIKE #{kw} OR m.name LIKE #{kw})
+        </if>
+        <if test="categoryCode != null">
+          AND p.category_code = #{categoryCode}
+        </if>
+        ORDER BY p.create_time DESC, p.id DESC
+    </select>
+
     <select id="UserPostQuery" resultType="com.jiawa.lyw.resp.PostResp">
         SELECT
             p.id AS post_id,

@@ -2,7 +2,10 @@
   <section class="identity-panel">
     <h2>创建旅行账号</h2>
     <p>使用邮箱注册，验证后即可开始规划旅行。</p>
-    <p v-if="sent" class="identity-success" role="status">请检查邮箱。如果该地址可以注册，我们已发送验证链接；已有账号可直接登录或找回密码。</p>
+    <template v-if="sent">
+      <p class="identity-success" role="status">请检查邮箱。如果该地址可以注册，我们已发送验证邮件；已有账号可直接登录或找回密码。</p>
+      <p>邮件里是验证码？<RouterLink to="/verify-email">粘贴验证码</RouterLink></p>
+    </template>
     <form v-else class="identity-form" @submit.prevent="register">
       <label>邮箱<input v-model="email" type="email" autocomplete="email" required /></label>
       <label>密码<input v-model="password" name="password" type="password" autocomplete="new-password" required /></label>
@@ -16,6 +19,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useIdentity, identityErrorMessage } from '../modules/identity/identityContext.js'
+import { RouterLink } from 'vue-router'
 import '../modules/identity/identityForms.css'
 
 const { identityHttp } = useIdentity()

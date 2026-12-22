@@ -11,6 +11,10 @@ import java.util.List;
 
 @Mapper
 public interface ItineraryMapper {
+    List<com.jiawa.lyw.itinerary.application.PublicPlanMatches.Match> searchPublicPlans(
+            @Param("keyword") String keyword, @Param("destinations") boolean destinations,
+            @Param("publicId") String publicId, @Param("position") int position, @Param("limit") int limit);
+
     String findPublicationId(@Param("itineraryId") long itineraryId);
 
     ItineraryRows.PublicationRow findPublication(@Param("publicId") String publicId,

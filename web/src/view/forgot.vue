@@ -1,8 +1,11 @@
 <template>
   <section class="identity-panel">
     <h2>找回密码</h2>
-    <p>输入注册邮箱，我们将通过邮件提供重置链接。</p>
-    <p v-if="sent" class="identity-success" role="status">如果该邮箱可用于重置密码，你将收到重置链接。请检查收件箱及垃圾邮件文件夹。</p>
+    <p>输入注册邮箱，我们将发送重置邮件。</p>
+    <template v-if="sent">
+      <p class="identity-success" role="status">如果该邮箱可用于重置密码，你将收到重置邮件。请检查收件箱及垃圾邮件文件夹。</p>
+      <p>邮件里是重置码？<RouterLink to="/reset-password">粘贴重置码</RouterLink></p>
+    </template>
     <form v-else class="identity-form" @submit.prevent="requestReset">
       <label>邮箱<input v-model="email" type="email" autocomplete="email" required /></label>
       <p v-if="error" class="identity-error" role="alert">{{ error }}</p>
@@ -14,6 +17,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useIdentity, identityErrorMessage } from '../modules/identity/identityContext.js'
+import { RouterLink } from 'vue-router'
 import '../modules/identity/identityForms.css'
 
 const { identityHttp } = useIdentity()

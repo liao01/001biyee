@@ -9,6 +9,7 @@ import com.jiawa.lyw.service.AdminService;
 import com.jiawa.lyw.service.KaptchaService;
 import com.jiawa.lyw.service.MapService;
 import com.jiawa.lyw.service.MemberService;
+import com.jiawa.lyw.service.PostCategoryService;
 import com.jiawa.lyw.service.PostService;
 import com.jiawa.lyw.service.ReportService;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminRouteTests {
     @Configuration @EnableWebMvc
     @Import({SpringMvcConfig.class, AdminLoginInterceptor.class, AdminController.class,
-            LocationAdminController.class, AdminReportController.class})
+            LocationAdminController.class, AdminReportController.class, PostAdminController.class})
     static class Config { }
 
     @Autowired WebApplicationContext context;
@@ -51,6 +52,7 @@ class AdminRouteTests {
     @MockitoBean ReportService reports;
     @MockitoBean MemberService members;
     @MockitoBean PostService posts;
+    @MockitoBean PostCategoryService categories;
     MockMvc mvc;
 
     @BeforeEach void setup() throws Exception {
@@ -60,13 +62,13 @@ class AdminRouteTests {
     }
 
     @Test void anonymousManagementRequestsStopBeforeBusinessServices() throws Exception {
-        for (String path : List.of("member/query", "location/findLocationAll", "location/searchPage", "report/dau")) {
+        for (String path : List.of("member/query", "location/findLocationAll", "location/searchPage", "post/searchPage", "post/categories", "report/dau")) {
             mvc.perform(get("/admin/" + path)).andExpect(status().isUnauthorized());
         }
-        for (String path : List.of("member/register", "member/delete", "member/forget", "location/del", "location/save")) {
+        for (String path : List.of("member/register", "member/delete", "member/forget", "location/del", "location/save", "post/del")) {
             mvc.perform(post("/admin/" + path)).andExpect(status().isUnauthorized());
         }
-        verifyNoInteractions(accounts, locations, reports, members, posts, captcha);
+        verifyNoInteractions(accounts, locations, reports, members, posts, categories, captcha);
     }
 
     @Test void loginReachesValidationAndAdminCanViewReport() throws Exception {
@@ -75,5 +77,31 @@ class AdminRouteTests {
         var token = JwtUtil.createLoginToken(Map.of("id", 7L, "LoginName", "测试管理员"));
         mvc.perform(get("/admin/report/dau").header("token", token)).andExpect(status().isOk());
         verify(reports).getDau();
+    }
+
+    @Test void adminCanSearchAndDeletePosts() throws Exception {
+        var token = JwtUtil.createLoginToken(Map.of("id", 7L, "LoginName", "测试管理员"));
+        mvc.perform(get("/admin/post/searchPage?page=1&size=10&keyword=海&categoryCode=FOOD").header("token", token))
+                .andExpect(status().isOk());
+        verify(posts).searchForAdmin(argThat(req -> req.getPage() == 1 && req.getSize() == 10), eq("海"), eq("FOOD"));
+        mvc.perform(post("/admin/post/del").header("token", token).contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/admin/post/del").header("token", token).contentType("application/json").content("{\"postId\":42}"))
+                .andExpect(status().isOk());
+        verify(posts).deleteByAdmin(argThat(req -> req.getPostId() == 42L));
+    }
+
+    @Test void memberTokensCannotReachManagementRoutes() throws Exception {
+        var member = JwtUtil.createLoginToken(Map.of("id", 9L, "name", "测试会员"));
+        var forgedScope = JwtUtil.createLoginToken(Map.of("id", 9L, "scope", "member"));
+        for (String token : List.of(member, forgedScope)) {
+            for (String path : List.of("member/query", "location/searchPage", "post/searchPage", "post/categories", "report/dau")) {
+                mvc.perform(get("/admin/" + path).header("token", token)).andExpect(status().isUnauthorized());
+            }
+            for (String path : List.of("member/register", "member/delete", "location/save", "post/del")) {
+                mvc.perform(post("/admin/" + path).header("token", token)).andExpect(status().isUnauthorized());
+            }
+        }
+        verifyNoInteractions(accounts, locations, reports, members, posts, categories, captcha);
     }
 }

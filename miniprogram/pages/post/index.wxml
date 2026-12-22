@@ -1,0 +1,35 @@
+<import src="../../templates.wxml"/>
+<template wx:if="{{loading || error}}" is="status" data="{{loading,error,needLogin,top}}"/>
+<block wx:else>
+<block wx:if="{{post}}">
+  <view class="scene">
+    <swiper class="gallery" bindchange="change" bindtap="preview">
+      <swiper-item wx:for="{{gallery}}" wx:key="*this"><image class="full" src="{{item}}" mode="aspectFill"/></swiper-item>
+    </swiper>
+    <view class="between controls" style="top:{{top}}px">
+      <view class="round center" data-to="返回" bindtap="open"><image class="icon" src="/assets/icons/arrow-left-white.svg"/></view>
+      <view class="round center" data-to="举报内容" data-id="{{post.id}}" bindtap="open"><image class="icon" src="/assets/icons/ellipsis-white.svg"/></view>
+    </view>
+    <view class="caption">
+      <view class="row small" data-to="map" bindtap="open"><image class="mini" src="/assets/icons/map-pin-white.svg"/>{{post.place}}</view>
+      <view class="between"><view class="headline">{{post.title}}</view><text wx:if="{{gallery.length>1}}" class="small">{{current+1}} / {{gallery.length}}</text></view>
+    </view>
+  </view>
+  <view class="pad">
+    <view class="row author">
+      <view class="row flex bold" data-to="作者主页" data-author="{{post.authorId}}" bindtap="open"><image class="avatar" src="{{post.avatar}}"/>{{post.author}}</view>
+      <view wx:if="{{!post.self}}" class="soft follow" bindtap="follow">{{post.followed?'已关注':'＋ 关注'}}</view>
+    </view>
+    <view class="red small" wx:if="{{post.self}}" bindtap="remove">删除帖子</view>
+    <view class="body">{{post.body}}</view>
+    <view class="between actions">
+      <view class="row" bindtap="like" data-id="{{post.id}}"><image class="icon" src="/assets/icons/heart{{post.liked?'-red':''}}.svg"/>{{post.likes}}</view>
+      <view class="row" bindtap="comments"><image class="icon" src="/assets/icons/message-circle.svg"/>{{post.comments}}</view>
+      <view class="row" bindtap="save"><image class="icon" src="/assets/icons/bookmark{{post.saved?'-red':''}}.svg"/>{{post.favorites}}</view>
+      <view data-to="分享帖子" data-id="{{post.id}}" bindtap="open"><image class="icon" src="/assets/icons/share-2.svg"/></view>
+    </view>
+  </view>
+</block>
+<view class="empty" wx:else>未找到帖子</view>
+</block>
+<template is="nav" data="{{tabs,active}}"/>

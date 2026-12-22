@@ -7,3 +7,7 @@ MySQL 的游记草稿、用户选择的公开描述、请求幂等记录与关�
 需要重建游记搜索投影时，游记应用接口按帖子 ID 分页提供已发布关联；关联本身不代表帖子仍然公开。社区应用接口根据帖子当前状态提供公开字段，删除或撤回后不得继续展示索引中的旧内容。
 
 游记工作流配置与对外契约见 [Dify 接入清单](../integrations/dify-travelogue-workflow.md)。增量迁移默认 dry-run；检测到表结构偏差时禁止写入，实际迁移需单独授权。
+
+## 移动端更新兼容
+
+移动端更新游记草稿时，通过 POST 访问原有 PATCH 路径。两种方法共用[后端处理方法](../../business/src/main/java/com/jiawa/lyw/travelogue/api/TravelogueController.java)，沿用相同的鉴权、请求体和持久化逻辑。当前路由以控制器为准，[路由测试](../../business/src/test/java/com/jiawa/lyw/MobileUpdateMappingTests.java)验证两种方法的处理入口一致。旧服务升级前不能使用移动端新增的更新入口。

@@ -9,6 +9,16 @@
 - [`BookingReferenceApplicationService`](../../business/src/main/java/com/jiawa/lyw/bookingreference/application/BookingReferenceApplicationService.java) 是预订参考的正式应用边界。该模块只能依赖行程的正式应用接口，不能访问行程 Mapper、行对象或 SQL；ArchUnit 回归测试负责阻止这种回流。
 - `booking-reference:search:v1:<sha256>` Redis 键、候选令牌、前端状态及供应商 HTTP 响应都可丢弃并重建。Redis 只保存已规范化候选，不保存会员 ID、候选令牌、原始查询文本或供应商原始 JSON。
 
+## 直连供应商
+
+通用 HTTP 供应商和直连模式互斥。直连参数见 [环境变量示例](../../.env.example)，服务端装配见 [BookingReferenceConfiguration](../../business/src/main/java/com/jiawa/lyw/config/BookingReferenceConfiguration.java)，外部字段、计费保护与只读工具名单见 [TravelMcpGateway](../../business/src/main/java/com/jiawa/lyw/bookingreference/infrastructure/TravelMcpGateway.java)。
+
+道旅大陆节点只接收目的城市、入住日期、晚数和结果上限。退房日缺省或与入住日相同时按一晚查询。展示整段住宿的起价，缺价时保留空值。加入行程只保存参考，不创建订单。
+
+飞友按出发地、目的地和出发日期查询。航班需要 IATA 城市代码，适配器支持部分中文城市名。飞友火车和航班共享北京时间自然日额度。生产必须挂载可写的独立持久目录，所有实例共用。名额文件只含日期和序号，创建后即计入，失败也不退还。启用前须计入当日手工试跑的名额。目录不可用、缺少相应密钥或响应异常时使用既有降级流程。缓存命中不访问供应商。
+
+飞友当前通过 MCP 文本返回带前缀的字典。适配器按类别区分车次与航班，处理火车查询的内层数据，并在解析前只转换引号外的空值及布尔值。不得执行供应商文本。车次以实际出发和到达站展示，航班以机场展示，无法确认的价格留空，税费不得充当票价。可用性和成交价以购票渠道为准。相关回归见 [TravelMcpGatewayTests](../../business/src/test/java/com/jiawa/lyw/bookingreference/infrastructure/TravelMcpGatewayTests.java)。
+
 ## 检索、确认与恢复
 
 检索必须指定目标行程日与 `HOTEL`、`TRAIN` 或 `FLIGHT` 类别。酒店需要目的地和日期；火车、航班还需要出发地。服务端验证行程负责人及日程日归属后，返回 `LIVE`、`CACHED` 或 `MANUAL_REQUIRED`：

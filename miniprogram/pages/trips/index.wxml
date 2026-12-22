@@ -1,0 +1,16 @@
+<import src="../../templates.wxml"/>
+<template wx:if="{{loading || error}}" is="status" data="{{loading,error,needLogin,top}}"/>
+<block wx:else>
+<view class="pad" style="padding-top:{{top}}px">
+  <view class="between space"><text class="h1">我的行程</text><image class="icon" data-to="创建行程" bindtap="open" src="/assets/icons/circle-plus-red.svg"/></view>
+  <view class="tabs"><view wx:for="{{filters}}" wx:key="*this" class="tab {{selected===index?'red':''}}" data-i="{{index}}" bindtap="select">{{item}}</view></view>
+  <view class="empty" wx:if="{{!trips.length}}">暂无行程</view>
+  <view class="hero" wx:for="{{trips}}" wx:key="id" bindtap="open" data-to="行程编辑" data-trip="{{item.id}}">
+    <image mode="aspectFill" src="/assets/lake.jpg"/>
+    <view class="hero-copy"><text class="h2">{{item.title}}</text><text class="small">{{item.startDate}} – {{item.endDate}}　{{item.primaryDestination}}</text></view>
+  </view>
+  <view class="menu-row" data-to="协作通知" bindtap="open"><image class="icon" src="/assets/icons/users.svg"/>协作邀请 ›</view>
+  <view class="btn create" data-to="创建行程" bindtap="open">＋ 创建行程</view>
+</view>
+</block>
+<template is="nav" data="{{tabs,active}}"/>

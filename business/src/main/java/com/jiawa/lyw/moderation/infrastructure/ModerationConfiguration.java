@@ -12,6 +12,7 @@ import com.jiawa.lyw.moderation.application.ModerationPublicationHistory;
 import com.jiawa.lyw.identity.application.MemberPublicationAuthorization;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,6 +56,18 @@ public class ModerationConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "app.moderation.zhipu-enabled", havingValue = "true")
+    ContentRiskService.Provider zhipuRiskProvider(
+            @Value("${app.moderation.provider-url:}") String url,
+            @Value("${DEEPSEEK_BASE_URL:}") String base,
+            @Value("${DEEPSEEK_MODEL_NAME:}") String model,
+            @Value("${DEEPSEEK_API_KEY:}") String token, ObjectMapper json) {
+        if (!url.isBlank()) throw new IllegalStateException("Only one moderation provider may be enabled");
+        return HttpContentRiskProvider.zhipu(base, model, token, json);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "app.moderation.zhipu-enabled", havingValue = "false", matchIfMissing = true)
     ContentRiskService.Provider contentRiskProvider(@Value("${app.moderation.provider-url:}") String url,
             @Value("${app.moderation.provider-token:}") String token, ObjectMapper json) {
         if (url.isBlank()) return candidate -> { throw new IllegalStateException("内容安全服务未配置"); };

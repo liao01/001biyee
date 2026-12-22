@@ -4,6 +4,8 @@
 
 ## 正式契约
 
+移动端通过[行程规划控制器](../../business/src/main/java/com/jiawa/lyw/itineraryplanning/api/ItineraryPlanningController.java)读取当前行程可用的规划选项。控制器先核对访问权限，再由[响应模型](../../business/src/main/java/com/jiawa/lyw/itineraryplanning/api/ItineraryPlanningHttpModels.java)从领域枚举生成选项。编辑原请求时保留已选标签，提交前至少选择一项。该读取不创建规划请求或调用模型。
+
 - 表结构、约束和收敛检查以 [`20260902_itinerary_planning.sql`](../../sql/migrations/20260902_itinerary_planning.sql) 为正式升级脚本；全新环境由 [`travel_share.sql`](../../sql/travel_share.sql) 提供相同契约。
 - 规划模块的应用边界以 [`ItineraryPlanningApplicationService.java`](../../business/src/main/java/com/jiawa/lyw/itineraryplanning/application/ItineraryPlanningApplicationService.java) 为准，持久化端口以 [`PlanningRepository.java`](../../business/src/main/java/com/jiawa/lyw/itineraryplanning/application/PlanningRepository.java) 为准。
 - Dify 只实现 [`ItineraryPlannerGateway.java`](../../business/src/main/java/com/jiawa/lyw/itineraryplanning/application/ItineraryPlannerGateway.java)；结构化输出在持久化前由后端解析和校验。

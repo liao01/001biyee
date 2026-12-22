@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.Currency;
 import java.util.List;
 import java.util.Set;
@@ -24,6 +25,31 @@ public final class ItineraryPlanningHttpModels {
     public record DestinationInput(String name, String countryCode, String timeZone) {
         PlanningModels.DestinationInput domain() {
             return new PlanningModels.DestinationInput(name, countryCode, ZoneId.of(timeZone));
+        }
+    }
+
+    public record Choice(String value, String label) {}
+
+    public record Choices(List<Choice> paces, List<Choice> tags) {
+        static Choices available() {
+            var paces = Arrays.stream(PlanningModels.TravelPace.values())
+                    .map(pace -> new Choice(pace.name(), switch (pace) {
+                        case RELAXED -> "轻松";
+                        case BALANCED -> "均衡";
+                        case FAST -> "紧凑";
+                    })).toList();
+            var tags = Arrays.stream(PlanningModels.PreferenceTag.values())
+                    .map(tag -> new Choice(tag.name(), switch (tag) {
+                        case CULTURE -> "人文";
+                        case FOOD -> "美食";
+                        case NATURE -> "自然";
+                        case SHOPPING -> "购物";
+                        case FAMILY -> "亲子";
+                        case NIGHTLIFE -> "夜游";
+                        case PHOTOGRAPHY -> "摄影";
+                        case OUTDOORS -> "户外";
+                    })).toList();
+            return new Choices(paces, tags);
         }
     }
 

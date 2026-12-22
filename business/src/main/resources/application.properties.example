@@ -38,6 +38,7 @@ mail.auth-code=${MAIL_AUTH_CODE}
 jwt.secret=${JWT_SECRET}
 app.public-url=${APP_PUBLIC_URL:http://localhost:5173}
 identity.secure-cookie=${IDENTITY_COOKIE_SECURE:true}
+identity.legacy-web-suffix=${IDENTITY_LEGACY_WEB_SUFFIX:}
 logging.level.com.jiawa.lyw.identity=info
 
 app.ai.itinerary.dify.base-url=${DIFY_ITINERARY_BASE_URL}
@@ -55,7 +56,9 @@ app.ai.itinerary.dify.max-operations=${DIFY_ITINERARY_MAX_OPERATIONS:80}
 app.ai.travelogue.dify.base-url=${DIFY_TRAVELOGUE_BASE_URL:}
 app.moderation.provider-url=${MODERATION_PROVIDER_URL:}
 app.moderation.provider-token=${MODERATION_PROVIDER_TOKEN:}
+app.moderation.zhipu-enabled=${MODERATION_ZHIPU_ENABLED:false}
 app.discovery.enabled=${DISCOVERY_ENABLED:false}
+app.discovery.engine=${DISCOVERY_ENGINE:opensearch}
 app.discovery.url=${DISCOVERY_SEARCH_URL:}
 app.discovery.username=${DISCOVERY_SEARCH_USERNAME:}
 app.discovery.password=${DISCOVERY_SEARCH_PASSWORD:}
@@ -85,3 +88,6 @@ app.booking-reference.max-results=${BOOKING_REFERENCE_MAX_RESULTS:20}
 
 spring.servlet.multipart.max-file-size=10MB
 spring.servlet.multipart.max-request-size=20MB
+app.booking-reference.dida-key=${DIDA_API_KEY:}
+app.booking-reference.variflight-key=${VARIFLIGHT_API_KEY:}
+app.booking-reference.quota-directory=${VARIFLIGHT_QUOTA_DIRECTORY:}

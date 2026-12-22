@@ -1,0 +1,11 @@
+.auth { position:relative; }
+.auth>image { width:100%; height:430rpx; }
+.auth .row { position:absolute; inset:0; padding:185rpx 40rpx 0; font-size:48rpx; font-weight:bold; gap:16rpx; color:white; background:rgba(22,33,56,.28); }
+.surface { position:relative; border-radius:46rpx 46rpx 0 0; background:white; padding-top:16rpx; }
+.auth + .surface { margin-top:-55rpx; padding-top:40rpx; }
+.profile { text-align:center; }
+.avatar { width:144rpx; height:144rpx; margin:20rpx auto; }
+.notice { background:var(--soft); border-radius:16rpx; padding:18rpx; color:var(--muted); }
+.btn { margin-top:68rpx; }
+.tag-options { display:flex; flex-wrap:wrap; gap:20rpx; margin-top:18rpx; }
+.tag-options label { display:flex; align-items:center; min-width:140rpx; }

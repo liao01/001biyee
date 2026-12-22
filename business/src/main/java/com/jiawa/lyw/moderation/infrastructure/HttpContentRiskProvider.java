@@ -17,9 +17,23 @@ public final class HttpContentRiskProvider implements ContentRiskService.Provide
     private final URI endpoint;
     private final String token;
     private final ObjectMapper json;
+    private final ZhipuModeration zhipu;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
     public HttpContentRiskProvider(URI endpoint, String token, ObjectMapper json) {
+        this(endpoint, token, json, null);
+    }
+
+    static HttpContentRiskProvider zhipu(String base, String model, String token, ObjectMapper json) {
+        if (!(base.equals(ZhipuModeration.BASE) || base.equals(ZhipuModeration.BASE + "/"))
+                || token.isBlank() || !model.matches("glm-[a-zA-Z0-9._-]{1,64}"))
+            throw new IllegalArgumentException("Invalid Zhipu moderation configuration");
+        return new HttpContentRiskProvider(URI.create(ZhipuModeration.BASE + "/chat/completions"),
+                token, json, new ZhipuModeration(model, json));
+    }
+
+    private HttpContentRiskProvider(URI endpoint, String token, ObjectMapper json, ZhipuModeration zhipu) {
+        this.zhipu = zhipu;
         Objects.requireNonNull(endpoint);
         if (endpoint.getHost() == null || endpoint.getUserInfo() != null || endpoint.getFragment() != null
                 || !("https".equals(endpoint.getScheme()) || ("http".equals(endpoint.getScheme())
@@ -35,8 +49,8 @@ public final class HttpContentRiskProvider implements ContentRiskService.Provide
     @Override
     public ContentRiskService.ProviderResult assess(ContentRiskService.Candidate candidate) {
         try {
-            byte[] body = json.writeValueAsBytes(Map.of("type", candidate.kind().name(),
-                    "title", candidate.title(), "content", candidate.content()));
+            var fields = Map.of("type", candidate.kind().name(), "title", candidate.title(), "content", candidate.content());
+            byte[] body = zhipu == null ? json.writeValueAsBytes(fields) : zhipu.request(fields);
             var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(5))
                     .header("Content-Type", "application/json");
             if (!token.isBlank()) request.header("Authorization", "Bearer " + token);
@@ -54,6 +68,7 @@ public final class HttpContentRiskProvider implements ContentRiskService.Provide
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300)
                 throw new IllegalStateException("Moderation provider rejected request");
+            if (zhipu != null) return zhipu.parse(response.body(), candidate);
             var node = json.readTree(response.body());
             var risk = ContentRiskService.Risk.valueOf(node.path("risk").asText());
             String reason = node.path("reason").asText("");

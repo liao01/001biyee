@@ -1,0 +1,29 @@
+<import src="../../templates.wxml"/>
+<template wx:if="{{loading || error}}" is="status" data="{{loading,error,needLogin,top}}"/>
+<block wx:else>
+<view class="banner">
+  <image class="photo" mode="aspectFill" src="/assets/{{other?'peak':'lake'}}.jpg"/>
+  <view class="tools between" style="top:{{top}}px">
+    <image wx:if="{{other}}" class="icon" bindtap="back" src="/assets/icons/arrow-left-white.svg"/><view wx:else></view>
+    <image wx:if="{{!other && !guest}}" class="icon" data-to="账号设置" bindtap="open" src="/assets/icons/settings-white.svg"/>
+  </view>
+</view>
+<view class="pad panel" wx:if="{{guest}}"><view class="h1">旅分享</view><view class="btn" data-to="登录" bindtap="open">登录 / 注册</view></view>
+<view class="pad panel" wx:else>
+  <view class="between"><image class="portrait" src="{{avatar}}"/>
+    <view wx:if="{{other}}" class="soft edit" bindtap="follow">{{followed?'已关注':'＋ 关注'}}</view>
+    <view wx:else class="soft edit" data-to="编辑资料" bindtap="open">编辑资料</view>
+  </view>
+  <view class="h1">{{name}}</view><view class="muted">{{bio}}</view>
+  <view class="row stats">
+    <view wx:if="{{!other}}" class="flex" data-to="关注列表" bindtap="open">关注 ›</view>
+    <view class="flex">{{followers}}<view>粉丝</view></view>
+    <view class="flex">{{likes}}<view>获赞</view></view>
+  </view>
+  <block wx:if="{{other}}"><view class="tabs"><text class="tab {{favorites?'':'red'}}" bindtap="switchPosts">旅行帖子</text><text class="tab {{favorites?'red':''}}" data-favorites="yes" bindtap="switchPosts">收藏帖子</text></view><template is="list" data="{{items:posts}}"/></block>
+  <block wx:else><view wx:for="{{menu}}" wx:key="index" class="menu-row" data-to="{{item[1]}}" bindtap="open">
+    <image class="icon" src="/assets/icons/{{item[0]}}.svg"/><text class="flex bold">{{item[1]}}</text><image class="mini" src="/assets/icons/chevron-right.svg"/>
+  </view></block>
+</view>
+</block>
+<template is="nav" data="{{tabs,active}}"/>
