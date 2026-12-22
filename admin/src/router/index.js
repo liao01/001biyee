@@ -7,6 +7,7 @@ import UserManagement from "../view/page/UserManagement.vue";
 import uploadMap from "../view/page/upload-map.vue";
 import LocationAdmin from "../view/page/LocationAdmin.vue";
 import Moderation from '../view/page/Moderation.vue'
+import PostAdmin from "../view/page/PostAdmin.vue";
 
 const routes = [
   {
@@ -36,6 +37,9 @@ const routes = [
       },{
         path: 'governance',
         component: () => import('../view/page/Governance.vue')
+      },{
+        path: 'PostAdmin',
+        component: PostAdmin
       }
     ]
   },

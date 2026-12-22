@@ -3,6 +3,15 @@ server {
     server_name _;
     root /usr/share/nginx/html;
 
+    # The site bundle is about 2.7 MB; compressed it is about a quarter of that.
+    gzip on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_http_version 1.0;
+    gzip_proxied any;
+    gzip_types text/css application/javascript text/javascript application/json image/svg+xml;
+
     location = /healthz {
         access_log off;
         return 200 "ok\n";

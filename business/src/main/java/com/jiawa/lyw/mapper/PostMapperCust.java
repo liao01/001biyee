@@ -32,4 +32,7 @@ public interface PostMapperCust {
     int restoreExactTravelogue(@Param("postId") Long postId, @Param("userId") Long userId,
             @Param("title") String title, @Param("content") String content, @Param("category") String category,
             @Param("open") String open, @Param("privateStatus") String privateStatus);
+    @Update("UPDATE post SET status = #{status} WHERE id = #{postId}")
+    int updateStatus(@Param("postId") Long postId, @Param("status") String status);
+    List<PostUserResp> searchPublicPostsForAdmin(@Param("keyword") String keyword, @Param("categoryCode") String categoryCode);
 }
