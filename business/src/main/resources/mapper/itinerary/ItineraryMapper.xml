@@ -10,6 +10,35 @@
     <if test="forUpdate">FOR UPDATE</if>
   </select>
 
+  <select id="searchPublicPlans" resultType="com.jiawa.lyw.itinerary.application.PublicPlanMatches$Match">
+    <choose>
+      <when test="destinations">
+        SELECT p.public_id, d.ord - 1 AS position
+        FROM itinerary_publication p
+        JOIN JSON_TABLE(p.public_plan, '$.destinations[*]' COLUMNS (
+          ord FOR ORDINALITY, destination_name TEXT PATH '$.name'
+        )) AS d ON TRUE
+        WHERE (p.public_id &gt; #{publicId} OR (p.public_id = #{publicId} AND d.ord - 1 &gt; #{position}))
+        <if test="keyword != ''">
+          AND LOCATE(LOWER(#{keyword}), LOWER(d.destination_name)) &gt; 0
+        </if>
+        ORDER BY p.public_id, d.ord
+      </when>
+      <otherwise>
+        SELECT public_id, 0 AS position FROM itinerary_publication p
+        WHERE public_id &gt; #{publicId}
+        <if test="keyword != ''">
+          AND (LOCATE(LOWER(#{keyword}), LOWER(p.public_plan -&gt;&gt; '$.title')) &gt; 0
+            OR EXISTS (SELECT 1 FROM JSON_TABLE(p.public_plan, '$.destinations[*]'
+              COLUMNS (destination_name TEXT PATH '$.name')) AS d
+              WHERE LOCATE(LOWER(#{keyword}), LOWER(d.destination_name)) &gt; 0))
+        </if>
+        ORDER BY public_id
+      </otherwise>
+    </choose>
+    LIMIT #{limit}
+  </select>
+
   <select id="publicationsAfter" resultType="com.jiawa.lyw.itinerary.infrastructure.ItineraryRows$PublicationRow">
     SELECT public_id, published_at, public_plan FROM itinerary_publication
     <if test="after != null">WHERE public_id &gt; #{after}</if>

@@ -22,7 +22,9 @@ public class IdentityConfiguration {
     Clock identityClock() { return Clock.systemUTC(); }
 
     @Bean
-    PasswordHasher passwordHasher() { return new BCryptPasswordHasher(); }
+    PasswordHasher passwordHasher(@Value("${identity.legacy-web-suffix:}") String suffix) {
+        return new BCryptPasswordHasher(suffix);
+    }
 
     @Bean
     IdentityProperties identityProperties(Environment environment) {

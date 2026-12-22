@@ -1,0 +1,21 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/map/index",
+    "pages/publish/index",
+    "pages/trips/index",
+    "pages/me/index",
+    "pages/post/index",
+    "pages/more/index",
+    "pages/form/index",
+    "pages/itinerary/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "旅分享",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#ffffff"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

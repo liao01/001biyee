@@ -13,6 +13,15 @@ import java.util.regex.Pattern;
 public final class BCryptPasswordHasher implements PasswordHasher {
     private static final Pattern BCRYPT_FORMAT = Pattern.compile("\\$2[aby]\\$(0[4-9]|[12][0-9]|3[01])\\$[./A-Za-z0-9]{53}");
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(12);
+    private final String legacyWebSuffix;
+
+    public BCryptPasswordHasher() {
+        this("");
+    }
+
+    BCryptPasswordHasher(String legacyWebSuffix) {
+        this.legacyWebSuffix = legacyWebSuffix;
+    }
 
     @Override
     public String hash(String rawPassword) {
@@ -36,7 +45,14 @@ public final class BCryptPasswordHasher implements PasswordHasher {
         }
         // 显式历史兼容层：只验证旧格式，不生成供新账户保存的旧格式凭据。
         if ("LEGACY_DOUBLE_MD5".equals(algorithm)) {
-            String candidate = DigestUtil.md5Hex(DigestUtil.md5Hex(rawPassword));
+            // 旧网页只保留每个 UTF-16 字符的低八位。拒绝有损转换，避免接受等价的替代口令。
+            if (!legacyWebSuffix.isEmpty() && !StandardCharsets.ISO_8859_1.newEncoder().canEncode(rawPassword)) {
+                return new PasswordCheck(false, false);
+            }
+            byte[] input = legacyWebSuffix.isEmpty()
+                    ? rawPassword.getBytes(StandardCharsets.UTF_8)
+                    : (rawPassword + legacyWebSuffix).getBytes(StandardCharsets.ISO_8859_1);
+            String candidate = DigestUtil.md5Hex(DigestUtil.md5Hex(input));
             boolean matches = MessageDigest.isEqual(
                     candidate.getBytes(StandardCharsets.US_ASCII),
                     storedHash.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII));

@@ -35,6 +35,12 @@ public class ItineraryPlanningController {
         this.itineraries = itineraries;
     }
 
+    @GetMapping("/choices")
+    public ResponseEntity<CommonResp<ItineraryPlanningHttpModels.Choices>> choices(@PathVariable long itineraryId) {
+        itineraries.get(currentMember.memberId(), itineraryId);
+        return ok(ItineraryPlanningHttpModels.Choices.available());
+    }
+
     @GetMapping("/request")
     public ResponseEntity<CommonResp<ItineraryPlanningHttpModels.RequestResponse>> getRequest(
             @PathVariable long itineraryId

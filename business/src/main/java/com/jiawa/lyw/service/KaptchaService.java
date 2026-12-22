@@ -27,7 +27,6 @@ public class KaptchaService {
      */
     public void validCode(String code, String token) {
         String imageCode = stringRedisTemplate.opsForValue().get(token);
-        LOG.info("从redis中获取到的验证码：{}", imageCode);
         if (ObjectUtils.isEmpty(imageCode)) {
             LOG.warn("验证码校验失败，验证码已过期");
             throw new BusinessException(BusinessExceptionEnum.IMAGE_CODE_ERROR);

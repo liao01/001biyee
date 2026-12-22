@@ -1,0 +1,9 @@
+.banner { position:relative; }
+.banner .photo { border-radius:0; height:calc(290rpx + 8vh); }
+.tools { position:absolute; width:100%; padding:0 34rpx; }
+.panel { position:relative; margin-top:-45rpx; border-radius:42rpx 42rpx 0 0; background:white; }
+.portrait { width:164rpx; height:164rpx; border-radius:50%; border:7rpx solid white; margin-top:-78rpx; }
+.edit { padding:12rpx 44rpx; border-radius:40rpx; font-weight:600; font-size:27rpx; margin-top:20rpx; }
+.h1 { margin:18rpx 0 7rpx; font-size:44rpx; }
+.stats { padding:52rpx 0 34rpx; border-bottom:1rpx solid var(--line); font-weight:600; font-size:37rpx; }
+.stats .flex view { font-size:25rpx; color:var(--muted); font-weight:400; }

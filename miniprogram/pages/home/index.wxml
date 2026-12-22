@@ -1,0 +1,23 @@
+<import src="../../templates.wxml"/>
+<template wx:if="{{loading || error}}" is="status" data="{{loading,error,needLogin,top}}"/>
+<block wx:else>
+<view class="top" style="padding-top:{{top}}px">
+  <view class="row brand">
+    <image class="icon" src="/assets/icons/compass-red.svg"/>旅分享
+    <view class="search flex" data-to="搜索" bindtap="open"><image class="icon" src="/assets/icons/search.svg"/>搜索目的地</view>
+    <view class="bell" data-to="通知" bindtap="open"><image class="icon" src="/assets/icons/bell.svg"/></view>
+  </view>
+  <scroll-view scroll-x class="filters"><view class="tabs">
+    <view wx:for="{{filters}}" wx:key="name" class="tab {{filter===item.name?'red':''}}" bindtap="select" data-name="{{item.name}}">{{item.name}}</view>
+  </view></scroll-view>
+</view>
+<view class="grid">
+  <view class="flex" wx:for="{{columns}}" wx:for-item="column" wx:key="side" wx:for-index="side">
+    <block wx:for="{{column}}" wx:key="id">
+      <template is="card" data="{{p:item,height:side===0?(index%2===0?472:372):(index%2===0?320:524)}}"/>
+    </block>
+  </view>
+</view>
+<view class="empty" wx:if="{{!columns[0].length}}">还没有这类帖子</view>
+</block>
+<template is="nav" data="{{tabs,active}}"/>

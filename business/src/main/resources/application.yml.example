@@ -1,10 +1,28 @@
 # Environment variable names are defined by the repository-root .env.example.
+identity:
+  legacy-web-suffix: ${IDENTITY_LEGACY_WEB_SUFFIX:}
 app:
+  booking-reference:
+    dida-key: ${DIDA_API_KEY:}
+    variflight-key: ${VARIFLIGHT_API_KEY:}
+    quota-directory: ${VARIFLIGHT_QUOTA_DIRECTORY:}
+    provider-base-url: ${BOOKING_REFERENCE_PROVIDER_BASE_URL:}
+    provider-token: ${BOOKING_REFERENCE_PROVIDER_TOKEN:}
+    provider-source-name: ${BOOKING_REFERENCE_PROVIDER_SOURCE_NAME:}
+    candidate-signing-key: ${BOOKING_REFERENCE_CANDIDATE_SIGNING_KEY:}
+    connect-timeout: ${BOOKING_REFERENCE_CONNECT_TIMEOUT:1s}
+    response-timeout: ${BOOKING_REFERENCE_RESPONSE_TIMEOUT:3s}
+    max-response-bytes: ${BOOKING_REFERENCE_MAX_RESPONSE_BYTES:262144}
+    fresh-ttl: ${BOOKING_REFERENCE_FRESH_TTL:5m}
+    fallback-ttl: ${BOOKING_REFERENCE_FALLBACK_TTL:30m}
+    max-results: ${BOOKING_REFERENCE_MAX_RESULTS:20}
   moderation:
     provider-url: ${MODERATION_PROVIDER_URL:}
     provider-token: ${MODERATION_PROVIDER_TOKEN:}
+    zhipu-enabled: ${MODERATION_ZHIPU_ENABLED:false}
   discovery:
     enabled: ${DISCOVERY_ENABLED:false}
+    engine: ${DISCOVERY_ENGINE:opensearch}
     url: ${DISCOVERY_SEARCH_URL:}
     username: ${DISCOVERY_SEARCH_USERNAME:}
     password: ${DISCOVERY_SEARCH_PASSWORD:}

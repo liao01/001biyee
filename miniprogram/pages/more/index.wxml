@@ -1,0 +1,45 @@
+<import src="../../templates.wxml"/>
+<template wx:if="{{loading || error}}" is="status" data="{{loading,error,needLogin,top}}"/>
+<block wx:else>
+<view class="pad safe">
+  <block wx:if="{{name==='搜索'}}">
+    <view class="search"><image class="icon" src="/assets/icons/search.svg"/><input class="flex" value="{{term}}" bindinput="input" bindconfirm="retry" confirm-type="search" placeholder="搜索目的地或帖子"/><text class="red" bindtap="retry">搜索</text></view>
+    <view class="muted small space" wx:if="{{publicOnly && !kind}}">访客搜索范围为首页公开帖子</view>
+    <view class="tabs" wx:if="{{kinds.length}}">
+      <text class="{{!kind?'red':''}}" bindtap="chooseKind" data-code="">帖子</text>
+      <text wx:for="{{kinds}}" wx:key="code" class="{{kind===item.code?'red':''}}" bindtap="chooseKind" data-code="{{item.code}}">{{item.label}}</text>
+    </view>
+    <view wx:if="{{!kind}}" class="between"><view class="h2">相关游记</view><text class="red small" data-to="map" bindtap="open">地图查看</text></view>
+  </block>
+  <block wx:if="{{name==='旅行灵感'}}">
+    <view class="btn soft" data-to="旅行偏好" bindtap="open">设置旅行偏好</view>
+    <view class="muted small">{{notice}}</view>
+  </block>
+  <block wx:if="{{kind || name==='旅行灵感'}}">
+    <view wx:for="{{results}}" wx:key="id" class="notice" bindtap="visit" data-i="{{index}}">
+      <view class="bold">{{item.title}}</view>
+      <view class="muted small">{{item.sourceTitle || item.reason}}</view>
+    </view>
+    <view wx:if="{{searchUnavailable}}" class="notice">该分类的搜索服务暂不可用。<text class="red" bindtap="chooseKind" data-code="">切换到帖子搜索</text></view>
+    <view wx:elif="{{hasNext}}" class="btn soft" bindtap="next">加载更多</view>
+    <view wx:elif="{{!results.length}}" class="empty">暂无相关内容</view>
+  </block>
+  <template wx:if="{{name==='我的收藏'||name==='浏览历史'||name==='发布历史'||name==='搜索' && !kind && term}}" is="list" data="{{items}}"/>
+  <view class="menu-row" wx:for="{{menu}}" wx:key="index" data-to="{{item[2]}}" bindtap="open"><image class="icon" src="/assets/icons/{{item[0]}}.svg"/><text class="flex bold">{{item[1]}}</text><image class="mini" src="/assets/icons/chevron-right.svg"/></view>
+  <block wx:if="{{name==='粉丝数据'}}"><view class="muted">粉丝总数</view><view class="total bold">{{stats.countFollowers}}</view><view>昨日新增 {{stats.countYesterdayNew}}　昨日取关 {{stats.countYesterdayUn}}</view>
+    <view class="h2 space">近 30 天新增关注</view><view class="chart between"><view wx:for="{{bars}}" wx:key="index" style="height:{{item*15}}rpx"></view></view>
+  </block>
+  <view class="person row" wx:for="{{people}}" wx:key="index" data-to="作者主页" data-author="{{item.id}}" bindtap="open"><image class="avatar" src="{{item.avatar}}"/><view class="flex"><view class="bold">{{item.name}}</view><view class="muted small">{{item.body}}</view>
+    <view wx:if="{{item.commentId && !item.mine}}" class="muted small space" catchtap="reportComment" data-id="{{item.commentId}}">举报评论</view>
+    <view wx:if="{{item.mine}}" class="between small space"><text catchtap="editComment" data-i="{{index}}">编辑</text><text class="red" catchtap="removeComment" data-id="{{item.commentId}}">删除</text></view></view></view>
+  <view wx:if="{{people && !people.length}}" class="empty">暂无内容</view>
+  <view wx:if="{{name==='发布历史'}}" class="btn" data-to="publish" bindtap="open">发布新游记</view>
+  <view wx:if="{{name==='账号设置'}}" class="btn soft" bindtap="logout">退出登录</view>
+  <view wx:for="{{notifications}}" wx:key="id" class="notice" bindtap="read" data-i="{{index}}">{{item.notificationType}}　{{item.createdAt}}<text wx:if="{{!item.readAt}}" class="red">　标为已读</text></view>
+  <view wx:for="{{notices}}" wx:key="commandId" class="notice"><view class="bold">{{item.outcome}} · {{item.title}}</view><view class="space">{{item.reason}}</view><view wx:if="{{item.canAppeal}}" class="red" data-decision="{{item.commandId}}" bindtap="appeal">提交申诉</view></view>
+  <view wx:if="{{notices && !notices.length}}" class="empty">暂无通知</view>
+  <block wx:if="{{name==='分享帖子'}}"><view class="hero"><image mode="aspectFill" src="{{post.cover}}"/><view class="hero-copy"><view class="h2">{{post.title}}</view>{{post.author}}</view></view><button class="btn" open-type="share">分享给好友</button></block>
+  <view wx:if="{{name==='旅行助手'}}"><view class="h2">旅分享助手</view><view wx:for="{{messages}}" wx:key="index"><view class="bubble soft">{{item.question}}</view><text user-select>{{item.answer}}</text></view></view>
+  <view wx:if="{{name==='评论'||name==='旅行助手'}}" class="composer row"><text wx:if="{{editing}}" bindtap="cancelEdit">取消编辑</text><input class="search flex" value="{{draft}}" placeholder="写下你的想法…" bindinput="draft" bindconfirm="send"/><image class="icon" bindtap="send" src="/assets/icons/send-red.svg"/></view>
+</view>
+</block>

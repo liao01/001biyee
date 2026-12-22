@@ -52,6 +52,7 @@ public final class AmapRoutePlanningGateway implements RoutePlanningGateway {
         Map<String, String> parameters = new LinkedHashMap<>();
         parameters.put("origin", coordinate(origin));
         parameters.put("destination", coordinate(destination));
+        parameters.put("show_fields", "cost,polyline");
         if (mode == RouteMode.TRANSIT) {
             String city = transitCityCode == null ? null : transitCityCode.strip();
             if (city == null || !city.matches("[0-9]{6}")) {

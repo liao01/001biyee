@@ -14,6 +14,8 @@ import com.jiawa.lyw.bookingreference.domain.BookingReferenceModels;
 import com.jiawa.lyw.bookingreference.domain.ProviderUnavailableException;
 import com.jiawa.lyw.bookingreference.infrastructure.BookingReferenceMapper;
 import com.jiawa.lyw.bookingreference.infrastructure.HttpBookingReferenceSearchGateway;
+import com.jiawa.lyw.bookingreference.infrastructure.TravelMcpGateway;
+import org.springframework.beans.factory.annotation.Value;
 import com.jiawa.lyw.bookingreference.infrastructure.MyBatisBookingReferenceRepository;
 import com.jiawa.lyw.bookingreference.infrastructure.RedisBookingReferenceSearchCache;
 import com.jiawa.lyw.itinerary.application.ItineraryArrangementApplicationService;
@@ -100,7 +102,16 @@ public class BookingReferenceConfiguration {
     static class ProviderConfiguration {
         @Bean
         @Primary
-        BookingReferenceSearchGateway bookingReferenceSearchGateway(BookingReferenceProperties properties) {
+        BookingReferenceSearchGateway bookingReferenceSearchGateway(BookingReferenceProperties properties,
+                @Value("${app.booking-reference.dida-key:}") String dida,
+                @Value("${app.booking-reference.variflight-key:}") String variflight,
+                @Value("${app.booking-reference.quota-directory:}") String quotaDirectory, Clock clock) {
+            if (!dida.isBlank() || !variflight.isBlank()) {
+                if (properties.providerBaseUrl() != null) {
+                    throw new IllegalArgumentException("Configure either direct MCP or the generic booking provider");
+                }
+                return new TravelMcpGateway(properties, dida, variflight, quotaDirectory.isBlank() ? null : java.nio.file.Path.of(quotaDirectory), clock);
+            }
             return new HttpBookingReferenceSearchGateway(properties);
         }
 
@@ -111,15 +122,11 @@ public class BookingReferenceConfiguration {
         }
     }
 
-    /**
-     * 只有填写了非空的供应商地址才启用 HTTP 供应商。示例配置用空默认值表示“未配置”，
-     * 而 {@code @ConditionalOnProperty} 会把存在但为空的属性当作启用，导致启动失败。
-     */
     static final class ProviderConfigured implements Condition {
         @Override
         public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
-            String url = context.getEnvironment().getProperty("app.booking-reference.provider-base-url");
-            return url != null && !url.isBlank();
+            return java.util.stream.Stream.of("provider-base-url", "dida-key", "variflight-key")
+                    .anyMatch(key -> !context.getEnvironment().getProperty("app.booking-reference." + key, "").isBlank());
         }
     }
 

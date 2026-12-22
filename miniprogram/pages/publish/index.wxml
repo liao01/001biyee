@@ -1,0 +1,23 @@
+<import src="../../templates.wxml"/>
+<template wx:if="{{loading || error}}" is="status" data="{{loading,error,needLogin,top}}"/>
+<block wx:else>
+<view class="pad">
+  <view class="between space"><text class="h2">旅行图片</text><text class="red" bindtap="preview">{{preview?'继续编辑':'预览'}}</text></view>
+  <block wx:if="{{preview}}">
+    <image wx:if="{{images.length}}" class="photo preview" mode="aspectFill" src="{{images[0]}}"/>
+    <view class="h2 space">{{title}}</view><view>{{body}}</view>
+  </block>
+  <block wx:else>
+    <scroll-view scroll-x class="strip">
+      <view class="media" wx:for="{{images}}" wx:key="index"><image mode="aspectFill" src="{{item}}"/><text wx:if="{{!index}}">封面</text><text class="remove" data-index="{{index}}" bindtap="remove">×</text></view>
+      <view class="media add" wx:if="{{images.length<9}}" bindtap="add"><image class="icon" src="/assets/icons/image-plus.svg"/></view>
+    </scroll-view>
+    <input class="title bold" placeholder="给这段旅程起个标题" value="{{title}}" data-field="title" bindinput="edit" maxlength="80"/>
+    <textarea class="story" value="{{body}}" data-field="body" bindinput="edit" placeholder="写下路线、感受和实用建议……" maxlength="-1"/>
+    <picker range="{{options}}" range-key="name" bindchange="choose"><view class="menu-row"><image class="icon" src="/assets/icons/layers.svg"/><text class="flex">内容分类</text>{{category}}<image class="mini" src="/assets/icons/chevron-right.svg"/></view></picker>
+  </block>
+  <view class="muted small note">请确认你有权分享这些内容，发布后以审核结果为准。</view>
+  <button class="btn" bindtap="submit">发布旅行</button>
+</view>
+</block>
+<template is="nav" data="{{tabs,active}}"/>

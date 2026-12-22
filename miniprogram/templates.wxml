@@ -1,0 +1,46 @@
+<template name="nav">
+  <view class="nav-gap"></view>
+  <view class="nav">
+    <view wx:for="{{tabs}}" wx:key="index" class="nav-item {{active===item[2]?'red':''}}" data-to="{{item[2]}}" bindtap="open">
+      <view wx:if="{{index===2}}" class="plus center"><image class="icon" src="/assets/icons/plus-white.svg"/></view>
+      <block wx:else>
+        <image class="icon" src="/assets/icons/{{item[1]}}{{active===item[2]?'-red':''}}.svg"/>
+        {{item[0]}}
+      </block>
+    </view>
+  </view>
+</template>
+<template name="card">
+  <view class="card">
+    <view class="cover" bindtap="open" data-to="post" data-id="{{p.id}}">
+      <image class="photo" style="height:{{height}}rpx" src="{{p.cover}}" mode="aspectFill"/>
+      <view wx:if="{{p.city}}" class="pin row"><image class="mini" src="/assets/icons/map-pin-white.svg"/>{{p.city}}</view>
+    </view>
+    <view class="card-title" bindtap="open" data-to="post" data-id="{{p.id}}">{{p.title}}</view>
+    <view class="row muted small">
+      <view class="row flex" data-to="作者主页" data-author="{{p.authorId}}" bindtap="open"><image class="avatar" src="{{p.avatar}}"/>{{p.author}}</view>
+      <view class="row like {{p.liked?'red':''}}" bindtap="like" data-id="{{p.id}}"><image class="mini" src="/assets/icons/heart{{p.liked?'-red':''}}.svg"/>{{p.likes}}</view>
+    </view>
+  </view>
+</template>
+<template name="list">
+  <view class="post-row row" wx:for="{{items}}" wx:key="id" data-to="post" data-id="{{item.id}}" bindtap="open">
+    <image class="thumb" src="{{item.cover}}" mode="aspectFill"/>
+    <view class="flex">
+      <view class="bold">{{item.title}}</view>
+      <view class="small muted space">{{item.city || item.place}}</view>
+      <view class="row small muted"><image class="avatar" src="{{item.avatar}}"/>{{item.author}}<view class="flex"></view><image wx:if="{{item.likes!=null}}" class="mini" src="/assets/icons/heart{{item.liked?'-red':''}}.svg"/>{{item.likes}}</view>
+    </view>
+  </view>
+  <view class="empty" wx:if="{{!items.length}}">暂无相关帖子</view>
+</template>
+<template name="status">
+  <view class="empty pad" style="margin-top:{{top || 0}}px">
+    <view wx:if="{{loading}}">正在加载…</view>
+    <block wx:elif="{{error}}"><view>{{error}}</view>
+      <view wx:if="{{needLogin}}" class="btn" bindtap="open" data-to="登录">登录 / 注册</view>
+      <view wx:else class="btn soft" bindtap="retry">重新加载</view>
+      <text bindtap="open" data-to="返回">返回</text>
+    </block>
+  </view>
+</template>

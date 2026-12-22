@@ -65,6 +65,16 @@ class ItineraryPlanningControllerTests {
     }
 
     @Test
+    void choicesRequireTripAccessAndCoverAcceptedPlanningValues() throws Exception {
+        mvc.perform(get("/web/itineraries/42/planning/choices"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.paces.length()").value(PlanningModels.TravelPace.values().length))
+                .andExpect(jsonPath("$.content.tags.length()").value(PlanningModels.PreferenceTag.values().length))
+                .andExpect(jsonPath("$.content.tags[0].label").isNotEmpty());
+        verify(itineraries).get(7, 42);
+    }
+
+    @Test
     void savesAPathBoundDraftWithoutAcceptingAMemberId() throws Exception {
         when(planning.saveDraft(eq(7L), any())).thenReturn(requestView());
 

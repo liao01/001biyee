@@ -7,6 +7,7 @@ import com.jiawa.lyw.itinerary.application.ItineraryPublicationApplicationServic
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Resolves search candidates against the current MySQL-backed public source. */
 public final class DiscoveryVisibility {
@@ -17,33 +18,38 @@ public final class DiscoveryVisibility {
     }
 
     public List<PublicSearchDocument> currentItineraries(List<PublicSearchDocument> candidates) {
-        var result = new ArrayList<PublicSearchDocument>();
-        for (var candidate : candidates) {
-            if (!DiscoveryKind.ITINERARY.code().equals(candidate.type())) continue;
-            UUID publicId;
-            try {
-                publicId = UUID.fromString(candidate.id());
-            } catch (IllegalArgumentException invalid) {
-                continue;
-            }
-            publications.findPublicView(publicId).map(PublicSearchDocument::itinerary).ifPresent(result::add);
-        }
-        return List.copyOf(result);
+        return current(candidates, DiscoveryKind.ITINERARY);
     }
 
     public List<PublicSearchDocument> currentDestinations(List<PublicSearchDocument> candidates) {
-        var result = new ArrayList<PublicSearchDocument>();
+        return current(candidates, DiscoveryKind.DESTINATION);
+    }
+
+    private List<PublicSearchDocument> current(List<PublicSearchDocument> candidates, DiscoveryKind kind) {
+        record Key(UUID id, int position) {}
+        var keys = new ArrayList<Key>();
         for (var candidate : candidates) {
-            if (!DiscoveryKind.DESTINATION.code().equals(candidate.type()) || candidate.id().length() < 38 || candidate.id().charAt(36) != '-') continue;
+            if (!kind.code().equals(candidate.type())) continue;
             try {
-                var id = UUID.fromString(candidate.id().substring(0, 36));
-                int position = Integer.parseInt(candidate.id().substring(37));
-                var publication = publications.findPublicView(id);
-                if (publication.isPresent() && position >= 0 && position < publication.get().plan().destinations().size())
-                    result.add(PublicSearchDocument.destination(publication.get(), position));
+                if (kind == DiscoveryKind.ITINERARY) {
+                    keys.add(new Key(UUID.fromString(candidate.id()), 0));
+                } else if (candidate.id().length() >= 38 && candidate.id().charAt(36) == '-') {
+                    keys.add(new Key(UUID.fromString(candidate.id().substring(0, 36)), Integer.parseInt(candidate.id().substring(37))));
+                }
             } catch (IllegalArgumentException ignored) {
                 // Malformed derived index entries never become public results.
             }
+        }
+        if (keys.isEmpty()) return List.of();
+        var views = publications.findPublicViews(keys.stream().map(Key::id).distinct().toList()).stream()
+                .collect(Collectors.toMap(ItineraryPublicationApplicationService.PublicView::publicId, view -> view));
+        var result = new ArrayList<PublicSearchDocument>();
+        for (var key : keys) {
+            var view = views.get(key.id());
+            if (view == null) continue;
+            if (kind == DiscoveryKind.ITINERARY) result.add(PublicSearchDocument.itinerary(view));
+            else if (key.position() >= 0 && key.position() < view.plan().destinations().size())
+                result.add(PublicSearchDocument.destination(view, key.position()));
         }
         return List.copyOf(result);
     }

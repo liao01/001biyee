@@ -1,0 +1,9 @@
+.bar { padding:0 20rpx 19rpx; background:var(--soft); }
+.pill { padding:10rpx 15rpx; border-radius:60rpx; gap:12rpx; background:white; }
+.city { font-size:27rpx; border-left:2rpx solid var(--line); padding-left:16rpx; }
+.search { height:66rpx; font-size:26rpx; }
+.map { position:relative; }
+.lake { width:100%; }
+.marker { position:absolute; top:36%; left:54%; width:22%; height:29%; }
+.sheet { position:relative; background:white; border-radius:42rpx 42rpx 0 0; margin-top:-34rpx; padding-top:17rpx; }
+.handle { margin:0 auto 25rpx; width:80rpx; height:8rpx; border-radius:5rpx; background:#e0e2e6; }

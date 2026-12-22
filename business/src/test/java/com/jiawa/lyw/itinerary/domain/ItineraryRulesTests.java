@@ -132,6 +132,8 @@ class ItineraryRulesTests {
 
         var incomplete = snapshot(ItineraryStatus.DRAFT, List.of(day(1, LocalDate.of(2026, 9, 1), List.of())));
         assertFalse(ItineraryRules.meetsPlanningMinimum(incomplete));
+        assertFalse(ItineraryRules.canTransition(incomplete, ItineraryStatus.PLANNED));
+        assertTrue(ItineraryRules.canTransition(incomplete, ItineraryStatus.CANCELLED));
         assertError(
                 ItineraryError.INVALID_STATUS_TRANSITION,
                 () -> ItineraryRules.assertTransition(incomplete, ItineraryStatus.PLANNED)
@@ -142,6 +144,7 @@ class ItineraryRulesTests {
                 List.of(day(1, LocalDate.of(2026, 9, 1), List.of(item(1, 1, 9, 10, false))))
         );
         assertTrue(ItineraryRules.meetsPlanningMinimum(complete));
+        assertTrue(ItineraryRules.canTransition(complete, ItineraryStatus.PLANNED));
         assertDoesNotThrow(() -> ItineraryRules.assertTransition(complete, ItineraryStatus.PLANNED));
         assertError(
                 ItineraryError.INVALID_STATUS_TRANSITION,

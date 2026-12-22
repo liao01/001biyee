@@ -1,0 +1,12 @@
+.strip { white-space:nowrap; padding:20rpx 0; }
+.media { display:inline-block; width:220rpx; height:256rpx; position:relative; margin-right:12rpx; border-radius:22rpx; overflow:hidden; vertical-align:top; }
+.media:first-child { width:260rpx; }
+.media image { width:100%; height:100%; }
+.media text { position:absolute; left:12rpx; top:12rpx; background:rgba(20,25,36,.6); padding:6rpx 15rpx; border-radius:12rpx; color:white; font-size:24rpx; }
+.media .remove { left:auto; right:12rpx; font-size:28rpx; }
+.add { width:170rpx; background:var(--soft); }
+.add .icon { width:50rpx; height:50rpx; margin:102rpx auto; opacity:.55; }
+.title { height:118rpx; font-size:40rpx; border-bottom:1rpx solid var(--line); }
+.story { width:100%; padding:40rpx 0; height:380rpx; line-height:1.9; border-bottom:1rpx solid var(--line); }
+.note { margin:68rpx 0 24rpx; }
+.preview { height:610rpx; }

@@ -1,0 +1,20 @@
+<import src="../../templates.wxml"/>
+<template wx:if="{{loading || error}}" is="status" data="{{loading,error,needLogin,top}}"/>
+<block wx:else>
+<view class="bar" style="padding-top:{{top}}px">
+  <view class="row pill"><image class="icon" src="/assets/icons/compass-red.svg"/><text class="bold">旅分享</text>
+    <input class="search flex" placeholder="搜索地点" value="{{term}}" bindinput="input" bindconfirm="retry" confirm-type="search"/>
+    <text class="red small" bindtap="retry">搜索</text>
+  </view>
+</view>
+<map wx:if="{{center}}" style="width:100%;height:43vh" longitude="{{center.longitude}}" latitude="{{center.latitude}}" markers="{{markers}}" include-points="{{markers}}" bindmarkertap="pick" bindcallouttap="pick"/>
+<view class="pad sheet">
+  <view class="handle"></view><view class="h2">探索地点</view>
+  <view class="post-row row" wx:for="{{places}}" wx:key="id" data-marker="{{item.markerId}}" bindtap="pick">
+    <image wx:if="{{item.image}}" class="thumb" src="{{item.image}}" mode="aspectFill"/>
+    <view class="flex"><view class="bold">{{item.name}}</view><view class="small muted space">{{item.formattedAddress}}</view><text class="small red">查看相关帖子 ›</text></view>
+  </view>
+  <view class="empty" wx:if="{{!places.length}}">没有匹配的地点</view>
+</view>
+</block>
+<template is="nav" data="{{tabs,active}}"/>

@@ -10,6 +10,20 @@ import org.apache.ibatis.annotations.Select;
 import java.util.List;
 
 public interface PostMapperCust {
+    @Select("""
+            <script>
+            SELECT id FROM post WHERE status = #{status} AND id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            <if test="keyword != ''">
+              AND (LOCATE(LOWER(#{keyword}), LOWER(title)) &gt; 0
+                OR LOCATE(LOWER(#{keyword}), LOWER(content)) &gt; 0)
+            </if>
+            ORDER BY id
+            </script>
+            """)
+    List<Long> matchingPublicIds(@Param("ids") List<Long> ids, @Param("keyword") String keyword,
+                                 @Param("status") String status);
+
     @Select("SELECT COUNT(*) FROM post_image i JOIN post p ON p.id = i.post_id WHERE BINARY i.image_url = BINARY #{url} AND BINARY p.status = BINARY #{status}")
     long countPublicImage(@Param("url") String url, @Param("status") String status);
     List<PostResp> findAll(@Param("view") String view, @Param("categoryCode") String categoryCode);

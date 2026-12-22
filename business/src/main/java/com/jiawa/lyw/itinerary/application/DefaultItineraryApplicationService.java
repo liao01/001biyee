@@ -435,6 +435,7 @@ public class DefaultItineraryApplicationService implements
     public ItineraryModels.Detail detail(long actorMemberId, long itineraryId) {
         ItineraryModels.Snapshot snapshot = get(actorMemberId, itineraryId);
         List<ItineraryStatus> allowed = ItineraryRules.allowedTransitions(snapshot.status()).stream()
+                .filter(target -> ItineraryRules.canTransition(snapshot, target))
                 .sorted()
                 .toList();
         LocalDate localToday = LocalDate.now(clock.withZone(snapshot.timeZone()));

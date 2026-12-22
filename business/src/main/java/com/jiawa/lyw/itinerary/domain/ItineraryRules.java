@@ -127,15 +127,20 @@ public final class ItineraryRules {
         return TRANSITIONS.getOrDefault(from, Set.of());
     }
 
+    public static boolean canTransition(ItineraryModels.Snapshot snapshot, ItineraryStatus to) {
+        if (snapshot == null || to == null || !allowedTransitions(snapshot.status()).contains(to)) {
+            return false;
+        }
+        return snapshot.status() != ItineraryStatus.DRAFT
+                || to != ItineraryStatus.PLANNED
+                || meetsPlanningMinimum(snapshot);
+    }
+
     public static void assertTransition(
             ItineraryModels.Snapshot snapshot,
             ItineraryStatus to
     ) {
-        if (snapshot == null || to == null
-                || !allowedTransitions(snapshot.status()).contains(to)
-                || (snapshot.status() == ItineraryStatus.DRAFT
-                    && to == ItineraryStatus.PLANNED
-                    && !meetsPlanningMinimum(snapshot))) {
+        if (!canTransition(snapshot, to)) {
             throw new ItineraryException(
                     ItineraryError.INVALID_STATUS_TRANSITION,
                     "行程状态转换无效"

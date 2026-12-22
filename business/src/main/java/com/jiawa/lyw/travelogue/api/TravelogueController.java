@@ -60,7 +60,7 @@ public class TravelogueController {
                 request.commandId(), request.selected())));
     }
 
-    @PatchMapping("/{draftId}")
+    @RequestMapping(method = {RequestMethod.PATCH, RequestMethod.POST}, path = "/{draftId}")
     public ResponseEntity<CommonResp<DraftResponse>> edit(@PathVariable long itineraryId, @PathVariable long draftId,
             @RequestBody EditRequest request) {
         return ok(response(application.edit(current.memberId(), itineraryId, draftId,
